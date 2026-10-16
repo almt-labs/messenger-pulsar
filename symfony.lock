@@ -1,4 +1,7 @@
 {
+    "almt-labs/messenger-pulsar-bundle": {
+        "version": "dev-main"
+    },
     "symfony/console": {
         "version": "6.4",
         "recipe": {

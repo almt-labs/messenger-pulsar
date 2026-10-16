@@ -1,0 +1,18 @@
+{
+    "name": "almt-labs/messenger-pulsar-bundle",
+    "description": "Symfony Messenger Pulsar Transport",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "AlmtLabs\\MessengerPulsarBundle\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Daniel Backes",
+            "email": "danielbackes@proton.me"
+        }
+    ],
+    "require": {}
+}

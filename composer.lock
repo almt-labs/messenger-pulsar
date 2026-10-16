@@ -4,8 +4,36 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "213df93e534000d5d0cffa93c2e14d5a",
+    "content-hash": "cd59eaaece7f76c175e7533ab135ffeb",
     "packages": [
+        {
+            "name": "almt-labs/messenger-pulsar-bundle",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "messenger-pulsar-bundle",
+                "reference": "8ad64548a22677c276be8052f646cefda4616e4d"
+            },
+            "type": "symfony-bundle",
+            "autoload": {
+                "psr-4": {
+                    "AlmtLabs\\MessengerPulsarBundle\\": "src/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Daniel Backes",
+                    "email": "danielbackes@proton.me"
+                }
+            ],
+            "description": "Symfony Messenger Pulsar Transport",
+            "transport-options": {
+                "relative": true
+            }
+        },
         {
             "name": "psr/cache",
             "version": "3.0.0",
@@ -2749,7 +2777,9 @@
     "packages-dev": [],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "almt-labs/messenger-pulsar-bundle": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

@@ -2,4 +2,5 @@
 
 return [
     Symfony\Bundle\FrameworkBundle\FrameworkBundle::class => ['all' => true],
+    AlmtLabs\MessengerPulsarBundle\MessengerPulsarBundle::class => ['all' => true],
 ];
