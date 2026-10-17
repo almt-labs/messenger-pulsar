@@ -68,5 +68,8 @@
             "allow-contrib": false,
             "require": "6.4.*"
         }
+    },
+    "require-dev": {
+        "php-cs-fixer/shim": "^3.95"
     }
 }

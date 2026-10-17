@@ -99,6 +99,12 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}cache${COLOR_RESET}                  Rebuild Symfony cache'
 	@echo ''
+	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any cs fixer options) (optional)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPStan, Rector, PHPCSFixer and Doctrine mapping validation'
+	@echo ''
 	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Trivy security scan on the application filesystem'
 	@echo ''
 	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
@@ -147,11 +153,12 @@ deploy:
 	$(CMAKE) up
 
 refresh:
+	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 	$(CMAKE) dependency
 	$(CMAKE) cache
 
 # App targets:
-.PHONY: symfony composer console dependency cache
+.PHONY: symfony composer console dependency cache cs-fixer lint
 
 symfony:
 	$(CMAKE) run cmd="symfony $(cmd)"
@@ -171,3 +178,11 @@ dependency:
 
 cache:
 	$(CMAKE) console cmd="cache:clear --env=${APP_ENV} --no-interaction"
+
+cs-fixer:
+	$(CMAKE) php cmd="vendor/bin/php-cs-fixer fix -vvv"
+
+
+lint:
+	$(CMAKE) php cmd="vendor/bin/php-cs-fixer check -vvv"
+
