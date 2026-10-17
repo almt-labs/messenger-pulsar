@@ -115,9 +115,13 @@ help:
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any phpstan analyse options) (optional)'
 	@echo ''
+	@echo '  ${COLOR_ITEM}requirements${COLOR_RESET}           Check the Symfony requirements'
+	@echo ''
+	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Composer audit, Symfony security check and Trivy security scan on the application filesystem'
+	@echo ''
 	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPCSFixer check and PHPStan analysis'
 	@echo ''
-	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Trivy security scan on the application filesystem'
+	@echo '  ${COLOR_ITEM}check${COLOR_RESET}                  Run requirements, lint and security'
 	@echo ''
 	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
 	@echo '                           Options:'
@@ -170,7 +174,7 @@ refresh:
 	$(CMAKE) cache
 
 # App targets:
-.PHONY: symfony php composer console dependency cache cs-fixer cs-fixer-fix stan stan-fix lint
+.PHONY: symfony php composer console dependency cache cs-fixer cs-fixer-fix stan stan-fix requirements security lint check test
 
 symfony:
 	$(CMAKE) run cmd="symfony $(cmd)"
@@ -203,7 +207,19 @@ stan:
 stan-fix:
 	$(CMAKE) stan opt="--fix $(opt)"
 
+requirements:
+	$(CMAKE) symfony cmd="local:check:requirements"
+
+security:
+	$(CMAKE) composer cmd="audit -vvv"
+	$(CMAKE) symfony cmd="local:check:security"
+	@docker container run --rm --interactive -v $(CURDIR):/app --workdir=/app aquasec/trivy:latest fs /app
+
 lint:
 	$(CMAKE) cs-fixer
 	$(CMAKE) stan
 
+check: requirements security lint
+
+test:
+	$(CMAKE) run cmd="bin/phpunit $(target) $(if $(group),--group=$(group),) $(if $(filter),--filter=$(filter),)"
