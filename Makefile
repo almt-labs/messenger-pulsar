@@ -1,0 +1,173 @@
+SHELL := /bin/bash
+-include .env
+-include .env.dev
+-include .env.local
+export
+
+export HOST_UID:=$(shell id --user)
+export HOST_USER:=$(shell id --user --name)
+export HOST_GID:=$(shell id --group)
+export HOST_GROUP:=$(shell id --group --name)
+
+COLOR_RESET := $(shell tput sgr0)
+COLOR_ITEM := $(shell tput setaf 2)
+COLOR_VAL := $(shell tput setaf 4)
+COLOR_SESSION := $(shell tput setaf 208)
+COLOR_DEFAULT_VAL := $(shell tput setaf 130)
+
+CMAKE := $(MAKE) --no-print-directory
+SPACE_CHAR=$(subst ,, )
+
+SERVICE_APP=app
+SERVICE_PULSAR=pulsar
+SERVICE_DEKAF=dekaf
+
+# General targets:
+.PHONY: help build rebuild up down run exec bash shell log
+
+help:
+	@echo '${COLOR_SESSION}Getting started to use the application:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}Execute:${COLOR_RESET} make deploy'
+	@echo ''
+	@echo '${COLOR_SESSION}Using the targets:${COLOR_RESET}'
+	@echo '  make TARGET [OPTIONS]'
+	@echo ''
+	@echo '${COLOR_SESSION}General targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}help${COLOR_RESET}                   Display this help message'
+	@echo ''
+	@echo '  ${COLOR_ITEM}build${COLOR_RESET}                  Build docker image'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}options=${COLOR_VAL}VAL${COLOR_RESET} (optional)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}rebuild${COLOR_RESET}                Rebuild docker image without cache'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}options=${COLOR_VAL}VAL${COLOR_RESET} (optional)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}up${COLOR_RESET}                     Start the application'
+	@echo ''
+	@echo '  ${COLOR_ITEM}down${COLOR_RESET}                   Stop the application'
+	@echo ''
+	@echo '  ${COLOR_ITEM}run${COLOR_RESET}                    Execute the command in a new service container'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: $(SERVICE_APP)]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}exec${COLOR_RESET}                   Execute the command in the current service container'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: $(SERVICE_APP)]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}bash${COLOR_RESET}                   Execute the command in a new service container using bash as command-line'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: $(SERVICE_APP)]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: the prompt will be executed]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}shell${COLOR_RESET}                  Execute the command in a new service container using shell as command-line'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: $(SERVICE_APP)]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: the prompt will be executed]${COLOR_RESET}'
+	@echo ''
+	@echo "  ${COLOR_ITEM}log${COLOR_RESET}                    Display the service's logs"
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
+	@echo ''
+	@echo '${COLOR_SESSION}Compound targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Prepare the environment, prepare the database, and prepare and start the application'
+	@echo ''
+	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Install the dependency, and create the assets and the cache'
+	@echo ''
+	@echo '${COLOR_SESSION}App targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}symfony${COLOR_RESET}                Run Symfony CLI'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}php${COLOR_RESET}                    Run PHP'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}composer${COLOR_RESET}               Run Composer'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo "  ${COLOR_ITEM}console${COLOR_RESET}                Run Symfony's console"
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}dependency${COLOR_RESET}             Install Composer packages'
+	@echo ''
+	@echo '  ${COLOR_ITEM}cache${COLOR_RESET}                  Rebuild Symfony cache'
+	@echo ''
+	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Trivy security scan on the application filesystem'
+	@echo ''
+	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}target=${COLOR_VAL}VAL${COLOR_RESET}  The folder or file to be tested (optional) ${COLOR_DEFAULT_VAL}[default: tests/]${COLOR_RESET}'
+	@echo "                             ${COLOR_ITEM}group=${COLOR_VAL}VAL${COLOR_RESET}   Test's group to be executed (optional) ${COLOR_DEFAULT_VAL}[default: all tests will be executed]${COLOR_RESET}"
+	@echo ''
+	@echo '${COLOR_SESSION}Environment:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}app_env${COLOR_RESET}                $(APP_ENV)'
+	@echo '  ${COLOR_ITEM}user${COLOR_RESET}                   $(HOST_USER)(uid=$(HOST_UID))'
+	@echo '  ${COLOR_ITEM}group${COLOR_RESET}                  $(HOST_GROUP)(gid=$(HOST_GID))'
+
+build:
+	DOCKER_BUILDKIT=1 docker compose build $(options) $(if $(service),$(service),)
+
+rebuild:
+	$(CMAKE) build options="--no-cache $(options)"
+
+up:
+	docker compose up --detach
+
+down:
+	docker compose down
+
+run:
+	docker compose run --rm $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
+
+exec:
+	docker compose exec $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
+
+bash:
+	$(CMAKE) run cmd="/bin/bash $(cmd)"
+
+shell:
+	$(CMAKE) run cmd="/bin/sh $(cmd)"
+
+log:
+	docker compose logs $(service)
+
+# Compound targets:
+.PHONY: deploy refresh
+
+deploy:
+	$(CMAKE) build
+	$(CMAKE) refresh
+	$(CMAKE) up
+
+refresh:
+	$(CMAKE) dependency
+	$(CMAKE) cache
+
+# App targets:
+.PHONY: symfony composer console dependency cache
+
+symfony:
+	$(CMAKE) run cmd="symfony $(cmd)"
+
+php:
+	$(CMAKE) symfony cmd="php $(cmd)"
+
+composer:
+	$(CMAKE) symfony cmd="composer $(cmd)"
+
+console:
+	$(CMAKE) symfony cmd="console $(cmd)"
+
+dependency:
+	@sudo rm --force --recursive --verbose vendor/
+	$(CMAKE) composer cmd="install --no-interaction -vvv"
+
+cache:
+	$(CMAKE) console cmd="cache:clear --env=${APP_ENV} --no-interaction"

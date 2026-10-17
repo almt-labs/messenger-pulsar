@@ -1,0 +1,13 @@
+services:
+  app:
+    build:
+      target: app_dev
+      args:
+        - HOST_UID=${HOST_UID}
+        - HOST_GID=${HOST_GID}
+    image: almt-labs/messenger-pulsar-app:dev
+    environment:
+      APP_ENV: ${APP_ENV}
+      APP_DEBUG: ${APP_DEBUG}
+    volumes:
+      - ./:/app
