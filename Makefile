@@ -99,11 +99,23 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}cache${COLOR_RESET}                  Rebuild Symfony cache'
 	@echo ''
-	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer'
+	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer without changing files'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}      (values: any cs fixer command and options) (optional) ${COLOR_DEFAULT_VAL}[default: check]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}cs-fixer-fix${COLOR_RESET}           Run PHPCSFixer and fix the files'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any cs fixer options) (optional)'
 	@echo ''
-	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPStan, Rector, PHPCSFixer and Doctrine mapping validation'
+	@echo '  ${COLOR_ITEM}stan${COLOR_RESET}                   Run PHPStan analysis'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any phpstan analyse options) (optional)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}stan-fix${COLOR_RESET}               Run PHPStan analysis and fix the auto-fixable errors (experimental)'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any phpstan analyse options) (optional)'
+	@echo ''
+	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPCSFixer check and PHPStan analysis'
 	@echo ''
 	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Trivy security scan on the application filesystem'
 	@echo ''
@@ -158,7 +170,7 @@ refresh:
 	$(CMAKE) cache
 
 # App targets:
-.PHONY: symfony composer console dependency cache cs-fixer lint
+.PHONY: symfony php composer console dependency cache cs-fixer cs-fixer-fix stan stan-fix lint
 
 symfony:
 	$(CMAKE) run cmd="symfony $(cmd)"
@@ -180,9 +192,18 @@ cache:
 	$(CMAKE) console cmd="cache:clear --env=${APP_ENV} --no-interaction"
 
 cs-fixer:
-	$(CMAKE) php cmd="vendor/bin/php-cs-fixer fix -vvv"
+	$(CMAKE) php cmd="vendor/bin/php-cs-fixer -vvv $(if $(cmd),$(cmd),check)"
 
+cs-fixer-fix:
+	$(CMAKE) cs-fixer cmd="fix $(opt)"
+
+stan:
+	$(CMAKE) php cmd="vendor/bin/phpstan -vvv analyse $(opt)"
+
+stan-fix:
+	$(CMAKE) stan opt="--fix $(opt)"
 
 lint:
-	$(CMAKE) php cmd="vendor/bin/php-cs-fixer check -vvv"
+	$(CMAKE) cs-fixer
+	$(CMAKE) stan
 
