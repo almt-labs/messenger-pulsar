@@ -78,6 +78,21 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Install the dependency, and create the assets and the cache'
 	@echo ''
+	@echo '${COLOR_SESSION}Pulsar targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}pulsar${COLOR_RESET}                 Run pulsar commands'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}pulsar-admin${COLOR_RESET}           Run pulsar-admin commands'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo ''
+	@echo '  ${COLOR_ITEM}create-token${COLOR_RESET}           Create a new token'
+	@echo '                           Options:'
+	@echo '                             ${COLOR_ITEM}subject=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory) Subject for the token'
+	@echo ''
+	@echo '  ${COLOR_ITEM}pulsar-reset${COLOR_RESET}           Remove the Pulsar data volume and restart'
+	@echo ''
 	@echo '${COLOR_SESSION}App targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}symfony${COLOR_RESET}                Run Symfony CLI'
 	@echo '                           Options:'
@@ -172,6 +187,23 @@ refresh:
 	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 	$(CMAKE) dependency
 	$(CMAKE) cache
+
+# Pulsar targets:
+.PHONY: pulsar create-token pulsar-admin pulsar-reset
+
+pulsar:
+	$(CMAKE) exec cmd="bin/pulsar ${cmd}"
+
+pulsar-admin:
+	$(CMAKE) exec cmd="bin/pulsar-admin --auth-plugin org.apache.pulsar.client.impl.auth.AuthenticationToken --auth-params "token:${PULSAR_ADMIN_TOKEN}" $(if $(cmd),$(cmd),--help)"
+
+create-token:
+	$(CMAKE) pulsar cmd="tokens create --secret-key '${PULSAR_SECRECT_KEY}' $(if $(subject),--subject ${subject})"
+
+pulsar-reset:
+	$(CMAKE) down
+	docker volume rm pulsar_data
+	$(CMAKE) up
 
 # App targets:
 .PHONY: symfony php composer console dependency cache cs-fixer cs-fixer-fix stan stan-fix requirements security lint check test
