@@ -2,7 +2,7 @@ services:
   pulsar:
     image: apachepulsar/pulsar:${PULSAR_VERSION}
     ports:
-      - "6650:6650"
+      - "127.0.0.1:6650:6650"
     volumes:
       - app_data:/pulsar/data
     environment:
@@ -21,7 +21,7 @@ services:
   dekaf:
     image: visortelle/dekaf:${DEKAF_VERSION}
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     environment:
       DEKAF_PUBLIC_BASE_URL: http://localhost:8090
       DEKAF_PULSAR_WEB_URL: http://pulsar:8080

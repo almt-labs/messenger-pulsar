@@ -1,0 +1,7 @@
+# Dev-only Pulsar/Dekaf JWTs. They only work against the local broker, which
+# binds to 127.0.0.1 (see compose.yaml), so committing them is accepted.
+secrets:
+  - id: jwt-token
+    paths:
+      - ".env.dev"
+    statement: Dev-only tokens for the local Pulsar broker

@@ -1,0 +1,8 @@
+parameters:
+    level: 10
+    phpVersion: 80200
+    paths:
+        - bin/
+        - src/
+        - tests/
+        - messenger-pulsar-bundle/src/

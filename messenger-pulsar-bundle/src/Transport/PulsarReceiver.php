@@ -1,0 +1,381 @@
+<?php
+
+namespace AlmtLabs\MessengerPulsarBundle\Transport;
+
+use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
+use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
+use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
+use Psr\Log\LoggerInterface;
+use Pulsar\Exception\ConnectException;
+use Pulsar\Exception\IOException;
+use Pulsar\Exception\MessageNotFound;
+use Pulsar\Exception\OptionsException;
+use Pulsar\Exception\RuntimeException;
+use Pulsar\Message;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
+use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
+use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
+use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
+use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
+use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
+
+final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwareInterface
+{
+    public function __construct(
+        private readonly ConsumerConnection $consumerConnection,
+        private readonly LoggerInterface $logger,
+        private readonly SerializerInterface $serializer,
+    ) {
+    }
+
+    /**
+     * Receives some messages.
+     *
+     * While this method could return an unlimited number of messages,
+     * the intention is that it returns only one, or a "small number"
+     * of messages each time. This gives the user more flexibility:
+     * they can finish processing the one (or "small number") of messages
+     * from this receiver and move on to check other receivers for messages.
+     * If this method returns too many messages, it could cause a
+     * blocking effect where handling the messages received from one
+     * call to get() takes a long time, blocking other receivers from
+     * being called.
+     *
+     * If applicable, the Envelope should contain a TransportMessageIdStamp.
+     *
+     * If a received message cannot be decoded, the message should not
+     * be retried again (e.g. if there's a queue, it should be removed)
+     * and a MessageDecodingFailedException should be thrown.
+     *
+     * @return iterable<Envelope>
+     *
+     * @throws TransportException             If there is an issue communicating with the transport
+     * @throws MessageDecodingFailedException
+     */
+    public function get(): iterable
+    {
+        try {
+            $message = $this->consumerConnection->get();
+
+            if (null === $message) {
+                return [];
+            }
+
+            $envelope = $this->createEnvelope($message);
+
+            $messageId = $message->getMessageId();
+            $topic = $message->getTopic();
+            $messageClass = get_class($envelope->getMessage());
+            $messagePayload = $message->getPayload();
+
+            $this->logger->info('Message received.', [
+                'id' => $messageId,
+                'topic' => $topic,
+                'class' => $messageClass,
+                'payload' => $messagePayload,
+            ]);
+
+            return [$envelope];
+        } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            $this->logger->error(
+                'Failed to receive message.',
+                [
+                    'exception' => $exception,
+                ]
+            );
+
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * Acknowledges that the passed message was handled.
+     *
+     * @throws TransportException If there is an issue communicating with the transport
+     */
+    public function ack(Envelope $envelope): void
+    {
+        $pulsarReceiverStamp = $this->findPulsarStamp($envelope);
+
+        $message = $pulsarReceiverStamp->getMessage();
+
+        $messageId = $message->getMessageId();
+        $topic = $message->getTopic();
+        $messageClass = get_class($envelope->getMessage());
+        $messagePayload = $message->getPayload();
+
+        try {
+            $this->consumerConnection->ack($message);
+
+            $this->logger->info('Message acknowledged.', [
+                'id' => $messageId,
+                'topic' => $topic,
+                'class' => $messageClass,
+                'payload' => $messagePayload,
+            ]);
+        } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->logger->error(
+                'Failed to acknowledge message.',
+                [
+                    'id' => $messageId,
+                    'topic' => $topic,
+                    'class' => $messageClass,
+                    'payload' => $messagePayload,
+                    'exception' => $exception,
+                ]
+            );
+
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * Called when handling the message failed and it should not be retried.
+     *
+     * @throws TransportException If there is an issue communicating with the transport
+     */
+    public function reject(Envelope $envelope): void
+    {
+        $pulsarReceiverStamp = $this->findPulsarStamp($envelope);
+
+        $message = $pulsarReceiverStamp->getMessage();
+
+        $messageId = $message->getMessageId();
+        $topic = $message->getTopic();
+        $messageClass = get_class($envelope->getMessage());
+        $messagePayload = $message->getPayload();
+
+        try {
+            $this->consumerConnection->ack($message);
+
+            $this->logger->info('Message rejected.', [
+                'id' => $messageId,
+                'topic' => $topic,
+                'class' => $messageClass,
+                'payload' => $messagePayload,
+            ]);
+        } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->logger->error(
+                'Failed to reject message.',
+                [
+                    'id' => $messageId,
+                    'topic' => $topic,
+                    'class' => $messageClass,
+                    'payload' => $messagePayload,
+                    'exception' => $exception,
+                ]
+            );
+
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * @throws TransportException If there is an issue communicating with the transport
+     */
+    public function sendToRetry(Envelope $envelope): Envelope
+    {
+        $envelope = $envelope
+            ->withoutAll(TransportMessageIdStamp::class)
+            ->withoutAll(MessageSequenceIdStamp::class) // remove the sequence id to avoid duplicate message error
+        ;
+
+        /**
+         * @var array{body: string, headers: array<string, string>} $encoded
+         */
+        $encoded = $this->serializer->encode($envelope);
+
+        $delayStamp = $envelope->last(DelayStamp::class);
+        $delaySeconds = $delayStamp?->getDelay() ? (int) ceil($delayStamp->getDelay() / 1000) : null;
+
+        $messageKeyStamp = $envelope->last(MessageKeyStamp::class);
+
+        $redeliveryStamp = $envelope->last(RedeliveryStamp::class);
+        $retryCount = $redeliveryStamp?->getRetryCount() ?? 0;
+
+        $pulsarReceiverStamp = $this->findPulsarStamp($envelope);
+        $message = $pulsarReceiverStamp->getMessage();
+
+        /**
+         * @var array<string, string> $messageProperties
+         */
+        $messageProperties = $message->getProperties();
+
+        $properties = $encoded['headers'];
+        $properties['original-message-id']
+            = $messageProperties['original-message-id']
+            ?? $message->getMessageId();
+
+        $failedMessageId = $message->getMessageId();
+        $topic = $message->getTopic();
+        $messageClass = get_class($envelope->getMessage());
+        $messagePayload = $message->getPayload();
+
+        try {
+            $retryMessageId = $this->consumerConnection->sendToRetry(
+                topic: $message->getTopic(),
+                payload: $encoded['body'],
+                properties: $properties,
+                delaySeconds: $delaySeconds,
+                key: $messageKeyStamp?->getKey(),
+            );
+
+            $this->logger->info('Message sent to retry.', [
+                'retry_message_id' => $retryMessageId,
+                'failed_message_id' => $failedMessageId,
+                'original_message_id' => $properties['original-message-id'],
+                'topic' => $topic,
+                'class' => $messageClass,
+                'payload' => $messagePayload,
+                'retry_count' => $retryCount,
+            ]);
+
+            return $envelope->with(new TransportMessageIdStamp($retryMessageId));
+        } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->logger->error(
+                'Failed to send message to retry.',
+                [
+                    'failed_message_id' => $failedMessageId,
+                    'topic' => $topic,
+                    'class' => $messageClass,
+                    'payload' => $messagePayload,
+                    'exception' => $exception,
+                ]
+            );
+
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * Returns all the messages (up to the limit) in this receiver.
+     *
+     * Messages should be given the same stamps as when using ReceiverInterface::get().
+     *
+     * @return Envelope[]|iterable
+     *
+     * @throws TransportException             If there is an issue communicating with the transport
+     * @throws MessageDecodingFailedException
+     */
+    public function all(?int $limit = null): iterable
+    {
+        try {
+            $messages = $this->consumerConnection->all($limit);
+
+            if (empty($messages)) {
+                return [];
+            }
+
+            foreach ($messages as $message) {
+                yield $this->createEnvelope($message);
+            }
+        } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * Returns the Envelope by id or none.
+     *
+     * Message should be given the same stamps as when using ReceiverInterface::get().
+     *
+     * @throws TransportException             If there is an issue communicating with the transport
+     * @throws MessageDecodingFailedException
+     */
+    public function find(mixed $id): ?Envelope
+    {
+        try {
+            $message = $this->consumerConnection->find($id);
+
+            if (null === $message) {
+                return null;
+            }
+
+            return $this->createEnvelope($message);
+        } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * Returns the number of messages waiting to be handled.
+     *
+     * In some systems, this may be an approximate number.
+     *
+     * @throws TransportException If there is an issue communicating with the transport
+     */
+    public function getMessageCount(): int
+    {
+        try {
+            return $this->consumerConnection->getMessageCount();
+        } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+    }
+
+    /**
+     * @throws MessageDecodingFailedException
+     * @throws TransportException
+     */
+    private function createEnvelope(Message $message): Envelope
+    {
+        $envelope = $this->decode($message);
+
+        return $envelope
+            ->withoutAll(TransportMessageIdStamp::class)
+            ->with(
+                new PulsarReceivedStamp($message),
+                new TransportMessageIdStamp($message->getMessageId())
+            )
+        ;
+    }
+
+    /**
+     * @throws MessageDecodingFailedException
+     * @throws TransportException
+     */
+    private function decode(Message $message): Envelope
+    {
+        try {
+            return $this->serializer->decode([
+                'body' => $message->getPayload(),
+                'headers' => $message->getProperties(),
+            ]);
+        } catch (MessageDecodingFailedException $exception) {
+            $this->logger->error('Failed to decode message.', [
+                'id' => $message->getMessageId(),
+                'payload' => $message->getPayload(),
+                'properties' => $message->getProperties(),
+                'exception' => $exception,
+            ]);
+
+            try {
+                $this->consumerConnection->ack($message);
+
+                $this->logger->info('Undecodable message rejected.', [
+                    'id' => $message->getMessageId(),
+                ]);
+            } catch (ConnectException|IOException|OptionsException|RuntimeException $ackException) {
+                $this->logger->error('Failed to reject undecodable message.', [
+                    'id' => $message->getMessageId(),
+                ]);
+
+                throw new TransportException($ackException->getMessage(), 0, $ackException);
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @throws TransportException
+     */
+    private function findPulsarStamp(Envelope $envelope): PulsarReceivedStamp
+    {
+        return $envelope->last(PulsarReceivedStamp::class)
+            ?? throw new TransportException('No "PulsarReceivedStamp" stamp found on the Envelope.');
+    }
+}

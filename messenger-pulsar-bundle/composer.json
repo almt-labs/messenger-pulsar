@@ -13,5 +13,8 @@
             "name": "Daniel Backes",
             "email": "danielbackes@proton.me"
         }
-    ]
+    ],
+    "require": {
+        "ikilobyte/pulsar-client-php": "^1.4"
+    }
 }

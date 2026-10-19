@@ -9,8 +9,8 @@ return (new PhpCsFixer\Config())
             ->in([
                 __DIR__.'/bin',
                 __DIR__.'/src',
+                __DIR__.'/tests',
                 __DIR__.'/messenger-pulsar-bundle/src',
-                __DIR__.'/messenger-pulsar-bundle/tests',
             ])
     )
 ;

@@ -78,6 +78,9 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Install the dependency, and create the assets and the cache'
 	@echo ''
+	@echo '${COLOR_SESSION}Bundle targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}bundle-clean${COLOR_RESET}           Remove the bundle vendor/ and composer.lock'
+	@echo ''
 	@echo '${COLOR_SESSION}Pulsar targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}pulsar${COLOR_RESET}                 Run pulsar commands'
 	@echo '                           Options:'
@@ -96,11 +99,11 @@ help:
 	@echo '${COLOR_SESSION}App targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}symfony${COLOR_RESET}                Run Symfony CLI'
 	@echo '                           Options:'
-	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: overview of common commands]${COLOR_RESET}'
 	@echo ''
 	@echo '  ${COLOR_ITEM}php${COLOR_RESET}                    Run PHP'
 	@echo '                           Options:'
-	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory)'
 	@echo ''
 	@echo '  ${COLOR_ITEM}composer${COLOR_RESET}               Run Composer'
 	@echo '                           Options:'
@@ -184,9 +187,15 @@ deploy:
 	$(CMAKE) up
 
 refresh:
-	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
+	$(CMAKE) bundle-clean
 	$(CMAKE) dependency
 	$(CMAKE) cache
+
+# Bundle targets:
+.PHONY: bundle-clean
+
+bundle-clean:
+	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 
 # Pulsar targets:
 .PHONY: pulsar create-token pulsar-admin pulsar-reset

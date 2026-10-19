@@ -1,0 +1,6 @@
+ignorefile: .trivyignore.yaml
+
+scan:
+    skip-files:
+        - "**/.env.local"
+        - "**/.env.*.local"

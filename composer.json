@@ -26,6 +26,13 @@
             "symfony/flex": true,
             "symfony/runtime": true
         },
+        "policy": {
+            "abandoned": {
+                "ignore": {
+                    "google/crc32": "Required by ikilobyte/pulsar-client-php (Pulsar CRC32C checksums); no known advisories. A PR will be opened upstream to replace it with the native hash('crc32c')."
+                }
+            }
+        },
         "sort-packages": true
     },
     "autoload": {
