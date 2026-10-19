@@ -22,5 +22,9 @@
         "ext-bcmath": "*",
         "ikilobyte/pulsar-client-php": "^1.4",
         "symfony/messenger": "6.4.*"
+    },
+    "suggest": {
+        "symfony/serializer": "To use messenger.transport.symfony_serializer (JSON) as the transport serializer",
+        "symfony/property-access": "Required by the symfony/serializer ObjectNormalizer to (de)normalize the messages and the stamps"
     }
 }

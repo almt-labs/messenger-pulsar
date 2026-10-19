@@ -27,7 +27,7 @@ SERVICE_DEKAF=dekaf
 help:
 	@echo '${COLOR_SESSION}Getting started to use the application:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}1. Execute:${COLOR_RESET} make deploy'
-	@echo '     Build the Docker images, install the Composer packages, clear the Symfony cache and start Pulsar and Dekaf.'
+	@echo '     Build the Docker images, install the Composer packages, clear the Symfony cache, start Pulsar and Dekaf, and provision the Pulsar tenants and namespaces.'
 	@echo '  ${COLOR_ITEM}2. Execute:${COLOR_RESET} make check'
 	@echo '     Check the platform requirements, run the linters (PHPCSFixer and PHPStan) and the security scans to confirm the environment is ready.'
 	@echo ''
@@ -76,7 +76,7 @@ help:
 	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
 	@echo ''
 	@echo '${COLOR_SESSION}Compound targets:${COLOR_RESET}'
-	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Build the Docker images, refresh the dependencies and the cache, and start the containers'
+	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Build the Docker images, refresh the dependencies and the cache, start the containers and provision Pulsar'
 	@echo ''
 	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Remove the bundle vendor/ and composer.lock, reinstall the Composer packages and rebuild the Symfony cache'
 	@echo ''
@@ -90,13 +90,15 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}pulsar-admin${COLOR_RESET}           Run pulsar-admin commands'
 	@echo '                           Options:'
-	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: list]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}     (optional) ${COLOR_DEFAULT_VAL}[default: --help]${COLOR_RESET}'
 	@echo ''
-	@echo '  ${COLOR_ITEM}create-token${COLOR_RESET}           Create a new token'
+	@echo '  ${COLOR_ITEM}pulsar-create-token${COLOR_RESET}    Create a new token'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}subject=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory) Subject for the token'
 	@echo ''
-	@echo '  ${COLOR_ITEM}pulsar-reset${COLOR_RESET}           Remove the Pulsar data volume and restart'
+	@echo '  ${COLOR_ITEM}pulsar-provision${COLOR_RESET}       Wait for Pulsar to be ready and create the tenants and namespaces set in TENANTS and NAMESPACES'
+	@echo ''
+	@echo '  ${COLOR_ITEM}pulsar-reset${COLOR_RESET}           Remove the Pulsar data volume, restart the containers and provision Pulsar again'
 	@echo ''
 	@echo '${COLOR_SESSION}App targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}symfony${COLOR_RESET}                Run Symfony CLI'
@@ -192,6 +194,7 @@ deploy:
 	$(CMAKE) build
 	$(CMAKE) refresh
 	$(CMAKE) up
+	$(CMAKE) pulsar-provision
 
 refresh:
 	$(CMAKE) bundle-clean
@@ -205,21 +208,36 @@ bundle-clean:
 	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 
 # Pulsar targets:
-.PHONY: pulsar create-token pulsar-admin pulsar-reset
+.PHONY: pulsar pulsar-admin pulsar-create-token pulsar-provision pulsar-reset
 
 pulsar:
-	$(CMAKE) exec cmd="bin/pulsar ${cmd}"
+	$(CMAKE) exec service=${SERVICE_PULSAR} cmd="bin/pulsar ${cmd}"
 
 pulsar-admin:
-	$(CMAKE) exec cmd="bin/pulsar-admin --auth-plugin org.apache.pulsar.client.impl.auth.AuthenticationToken --auth-params "token:${PULSAR_ADMIN_TOKEN}" $(if $(cmd),$(cmd),--help)"
+	$(CMAKE) exec service=${SERVICE_PULSAR} cmd="bin/pulsar-admin --auth-plugin org.apache.pulsar.client.impl.auth.AuthenticationToken --auth-params "token:${PULSAR_ADMIN_TOKEN}" $(if $(cmd),$(cmd),--help)"
 
-create-token:
+pulsar-create-token:
 	$(CMAKE) pulsar cmd="tokens create --secret-key '${PULSAR_SECRECT_KEY}' $(if $(subject),--subject ${subject})"
+
+pulsar-provision:
+	@echo "${COLOR_SESSION}Starting the provisioning.${COLOR_RESET}";
+	@echo "${COLOR_VAL}Waiting for Pulsar to be ready...${COLOR_RESET}";
+	@until docker compose logs $(SERVICE_PULSAR) 2>/dev/null | grep -q "messaging service is ready"; do sleep 3; done
+	@for value in $(subst ",,$(TENANTS)); do \
+		echo "${COLOR_ITEM}Creating the tenant $$value...${COLOR_RESET}"; \
+		$(CMAKE) pulsar-admin cmd="tenants create $$value" || true; \
+	done;
+	@for value in $(subst ",,$(NAMESPACES)); do \
+		echo "${COLOR_ITEM}Creating the namespace $$value...${COLOR_RESET}"; \
+		$(CMAKE) pulsar-admin cmd="namespaces create $$value" || true; \
+	done;
+	@echo "${COLOR_SESSION}Provisioning finished.${COLOR_RESET}"; \
 
 pulsar-reset:
 	$(CMAKE) down
 	docker volume rm pulsar_data
 	$(CMAKE) up
+	$(CMAKE) pulsar-provision
 
 # App targets:
 .PHONY: symfony php composer console dependency cache
