@@ -22,19 +22,21 @@ SERVICE_APP=app
 SERVICE_PULSAR=pulsar
 SERVICE_DEKAF=dekaf
 
-# General targets:
-.PHONY: help build rebuild up down run exec bash shell log
+.PHONY: help
 
 help:
 	@echo '${COLOR_SESSION}Getting started to use the application:${COLOR_RESET}'
-	@echo '  ${COLOR_ITEM}Execute:${COLOR_RESET} make deploy'
+	@echo '  ${COLOR_ITEM}1. Execute:${COLOR_RESET} make deploy'
+	@echo '     Build the Docker images, install the Composer packages, clear the Symfony cache and start Pulsar and Dekaf.'
+	@echo '  ${COLOR_ITEM}2. Execute:${COLOR_RESET} make check'
+	@echo '     Check the platform requirements, run the linters (PHPCSFixer and PHPStan) and the security scans to confirm the environment is ready.'
 	@echo ''
 	@echo '${COLOR_SESSION}Using the targets:${COLOR_RESET}'
 	@echo '  make TARGET [OPTIONS]'
 	@echo ''
-	@echo '${COLOR_SESSION}General targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}help${COLOR_RESET}                   Display this help message'
 	@echo ''
+	@echo '${COLOR_SESSION}Docker targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}build${COLOR_RESET}                  Build docker image'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
@@ -74,9 +76,9 @@ help:
 	@echo '                             ${COLOR_ITEM}service=${COLOR_VAL}VAL${COLOR_RESET} (optional) ${COLOR_DEFAULT_VAL}[default: all services will be executed]${COLOR_RESET}'
 	@echo ''
 	@echo '${COLOR_SESSION}Compound targets:${COLOR_RESET}'
-	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Prepare the environment, prepare the database, and prepare and start the application'
+	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Build the Docker images, refresh the dependencies and the cache, and start the containers'
 	@echo ''
-	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Install the dependency, and create the assets and the cache'
+	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Remove the bundle vendor/ and composer.lock, reinstall the Composer packages and rebuild the Symfony cache'
 	@echo ''
 	@echo '${COLOR_SESSION}Bundle targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}bundle-clean${COLOR_RESET}           Remove the bundle vendor/ and composer.lock'
@@ -117,6 +119,9 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}cache${COLOR_RESET}                  Rebuild Symfony cache'
 	@echo ''
+	@echo '${COLOR_SESSION}Quality targets:${COLOR_RESET}'
+	@echo '  ${COLOR_ITEM}requirements${COLOR_RESET}           Check the Composer platform requirements and the Symfony requirements'
+	@echo ''
 	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer without changing files'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}      (values: any cs fixer command and options) (optional) ${COLOR_DEFAULT_VAL}[default: check]${COLOR_RESET}'
@@ -133,8 +138,6 @@ help:
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}      (values: any phpstan analyse options) (optional)'
 	@echo ''
-	@echo '  ${COLOR_ITEM}requirements${COLOR_RESET}           Check the Symfony requirements'
-	@echo ''
 	@echo '  ${COLOR_ITEM}security${COLOR_RESET}               Run Composer audit, Symfony security check and Trivy security scan on the application filesystem'
 	@echo ''
 	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPCSFixer check and PHPStan analysis'
@@ -150,6 +153,10 @@ help:
 	@echo '  ${COLOR_ITEM}app_env${COLOR_RESET}                $(APP_ENV)'
 	@echo '  ${COLOR_ITEM}user${COLOR_RESET}                   $(HOST_USER)(uid=$(HOST_UID))'
 	@echo '  ${COLOR_ITEM}group${COLOR_RESET}                  $(HOST_GROUP)(gid=$(HOST_GID))'
+
+
+# Docker targets
+.PHONY: build rebuild up down run exec bash shell log
 
 build:
 	DOCKER_BUILDKIT=1 docker compose build $(options) $(if $(service),$(service),)
@@ -215,7 +222,7 @@ pulsar-reset:
 	$(CMAKE) up
 
 # App targets:
-.PHONY: symfony php composer console dependency cache cs-fixer cs-fixer-fix stan stan-fix requirements security lint check test
+.PHONY: symfony php composer console dependency cache
 
 symfony:
 	$(CMAKE) run cmd="symfony $(cmd)"
@@ -236,6 +243,13 @@ dependency:
 cache:
 	$(CMAKE) console cmd="cache:clear --env=${APP_ENV} --no-interaction"
 
+# Quality targets:
+.PHONY: requirements cs-fixer cs-fixer-fix stan stan-fix lint security check test
+
+requirements:
+	$(CMAKE) composer cmd="check-platform-reqs"
+	$(CMAKE) symfony cmd="local:check:requirements"
+
 cs-fixer:
 	$(CMAKE) php cmd="vendor/bin/php-cs-fixer -vvv $(if $(cmd),$(cmd),check)"
 
@@ -248,19 +262,16 @@ stan:
 stan-fix:
 	$(CMAKE) stan opt="--fix $(opt)"
 
-requirements:
-	$(CMAKE) symfony cmd="local:check:requirements"
+lint:
+	$(CMAKE) cs-fixer
+	$(CMAKE) stan
 
 security:
 	$(CMAKE) composer cmd="audit -vvv"
 	$(CMAKE) symfony cmd="local:check:security"
 	@docker container run --rm --interactive -v $(CURDIR):/app --workdir=/app aquasec/trivy:latest fs /app
 
-lint:
-	$(CMAKE) cs-fixer
-	$(CMAKE) stan
-
-check: requirements security lint
+check: requirements lint security
 
 test:
 	$(CMAKE) run cmd="bin/phpunit $(target) $(if $(group),--group=$(group),) $(if $(filter),--filter=$(filter),)"

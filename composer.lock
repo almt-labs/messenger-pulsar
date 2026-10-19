@@ -12,10 +12,13 @@
             "dist": {
                 "type": "path",
                 "url": "messenger-pulsar-bundle",
-                "reference": "37fe5a5313fe9226db3d0d66dbbaaa4ce2fd64a5"
+                "reference": "e9d9fb1d7e772954c28832a059c064136f039f4e"
             },
             "require": {
-                "ikilobyte/pulsar-client-php": "^1.4"
+                "ext-bcmath": "*",
+                "ikilobyte/pulsar-client-php": "^1.4",
+                "php": ">=8.1",
+                "symfony/messenger": "6.4.*"
             },
             "type": "symfony-bundle",
             "autoload": {

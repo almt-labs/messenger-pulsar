@@ -5,12 +5,11 @@ RUN apt-get update -y \
     && curl -1sLf 'https://dl.cloudsmith.io/public/symfony/stable/setup.deb.sh' | bash \
     && apt-get install -y symfony-cli \
     # composer requirements
-    && apt-get install -y git unzip libzip-dev \
+    && apt-get install -y git unzip \
     # libraries
     && docker-php-ext-install \
     -j$(nproc) \
     bcmath \
-    zip \
     # clear
     && apt-get clean \
     && rm --recursive --force --verbose /var/lib/apt/lists/* /tmp/* /var/tmp/* \
