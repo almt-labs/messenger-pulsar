@@ -2,6 +2,8 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ConsumerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ProducerConnection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Messenger\Transport\TransportFactoryInterface;

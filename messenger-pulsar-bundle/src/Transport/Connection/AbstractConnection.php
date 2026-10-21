@@ -1,7 +1,8 @@
 <?php
 
-namespace AlmtLabs\MessengerPulsarBundle\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection;
 
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use Pulsar\Authentication\Jwt;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Exception\RuntimeException;
@@ -13,7 +14,7 @@ use Pulsar\Util\Helper;
 /**
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  */
-class Connection
+abstract class AbstractConnection
 {
     /**
      * Creates a connection based on the DSN and options.

@@ -1,8 +1,9 @@
 <?php
 
-namespace AlmtLabs\MessengerPulsarBundle\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use Psr\Log\LoggerInterface;
 use Pulsar\ConsumerOptions;
 use Pulsar\Exception\ConnectException;
@@ -18,7 +19,7 @@ use Pulsar\SubscriptionType;
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  * @phpstan-import-type PulsarConsumerConfig from PulsarTransportFactory
  */
-final class ConsumerConnection extends Connection
+final class ConsumerConnection extends AbstractConnection
 {
     public const CONSUMER_RETRY_TOPIC_SAME = 'same';
     public const CONSUMER_RETRY_TOPIC_DERIVED = 'derived';

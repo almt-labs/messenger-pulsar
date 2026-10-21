@@ -1,7 +1,8 @@
 <?php
 
-namespace AlmtLabs\MessengerPulsarBundle\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection;
 
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use Psr\Log\LoggerInterface;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
@@ -15,7 +16,7 @@ use Pulsar\Proto\CompressionType;
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  * @phpstan-import-type PulsarProducerConfig from PulsarTransportFactory
  */
-class ProducerConnection extends Connection
+class ProducerConnection extends AbstractConnection
 {
     private ?Producer $producer = null;
 

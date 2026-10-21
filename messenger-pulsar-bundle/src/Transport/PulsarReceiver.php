@@ -2,6 +2,7 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ConsumerConnection;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
