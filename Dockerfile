@@ -10,12 +10,19 @@ RUN apt-get update -y \
     && docker-php-ext-install \
     -j$(nproc) \
     bcmath \
+    # xdebug
+    && apt-get install -y $PHPIZE_DEPS \
+    && pecl install xdebug-3.5.3 \
+    && docker-php-ext-enable xdebug \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS \
     # clear
     && apt-get clean \
     && rm --recursive --force --verbose /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && true
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+COPY docker/php/conf.d/xdebug.ini /usr/local/etc/php/conf.d/zz-xdebug.ini
 
 WORKDIR /app
 

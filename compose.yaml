@@ -40,6 +40,10 @@ services:
     environment:
       APP_ENV: ${APP_ENV}
       APP_DEBUG: ${APP_DEBUG}
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
+      PHP_IDE_CONFIG: serverName=messenger-pulsar
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - pulsar
     volumes:

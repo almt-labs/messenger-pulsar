@@ -293,5 +293,6 @@ security:
 
 check: requirements lint security
 
+test: XDEBUG_MODE = debug,coverage
 test:
-	$(CMAKE) run cmd="bin/phpunit $(target) $(if $(suite),--testsuite=$(suite),) $(if $(filter),--filter='$(filter)',) $(opt)"
+	$(CMAKE) run XDEBUG_MODE=$(XDEBUG_MODE) cmd="bin/phpunit $(target) $(if $(suite),--testsuite=$(suite),) $(if $(filter),--filter='$(filter)',) $(opt)"
