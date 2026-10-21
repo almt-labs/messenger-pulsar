@@ -148,7 +148,9 @@ class ProducerConnection extends AbstractConnection
             null, 'NONE' => CompressionType::NONE_VALUE,
             'ZLIB' => CompressionType::ZLIB_VALUE,
             'ZSTD' => CompressionType::ZSTD_VALUE,
-            default => throw new OptionsException(sprintf('Invalid compression_type "%s". Expected "NONE", "ZLIB" or "ZSTD".', $compressionType)),
+            default => throw new OptionsException(
+                sprintf('Invalid compression_type "%s". Expected "NONE", "ZLIB" or "ZSTD".', $compressionType)
+            ),
         });
 
         if (null !== $initialSubscriptionName = $producerConfig['initial_subscription_name'] ?? null) {

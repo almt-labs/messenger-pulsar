@@ -148,8 +148,10 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
 	@echo '                           Options:'
-	@echo '                             ${COLOR_ITEM}target=${COLOR_VAL}VAL${COLOR_RESET}  The folder or file to be tested (optional) ${COLOR_DEFAULT_VAL}[default: tests/]${COLOR_RESET}'
-	@echo "                             ${COLOR_ITEM}group=${COLOR_VAL}VAL${COLOR_RESET}   Test's group to be executed (optional) ${COLOR_DEFAULT_VAL}[default: all tests will be executed]${COLOR_RESET}"
+	@echo '                             ${COLOR_ITEM}target=${COLOR_VAL}VAL${COLOR_RESET}  The folder or file to be tested (optional) ${COLOR_DEFAULT_VAL}[default: all test suites]${COLOR_RESET}'
+	@echo '                             ${COLOR_ITEM}suite=${COLOR_VAL}VAL${COLOR_RESET}   The test suite to be executed (values: unit, integration) (optional)'
+	@echo '                             ${COLOR_ITEM}filter=${COLOR_VAL}VAL${COLOR_RESET}  The regex of the tests to be executed, quoted for the shell (optional)'
+	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}     (values: any phpunit options) (optional)'
 	@echo ''
 	@echo '${COLOR_SESSION}Environment:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}app_env${COLOR_RESET}                $(APP_ENV)'
@@ -292,4 +294,4 @@ security:
 check: requirements lint security
 
 test:
-	$(CMAKE) run cmd="bin/phpunit $(target) $(if $(group),--group=$(group),) $(if $(filter),--filter=$(filter),)"
+	$(CMAKE) run cmd="bin/phpunit $(target) $(if $(suite),--testsuite=$(suite),) $(if $(filter),--filter='$(filter)',) $(opt)"
