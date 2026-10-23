@@ -2,7 +2,8 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ProducerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use Psr\Log\LoggerInterface;
@@ -19,8 +20,10 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
 final class PulsarSender implements SenderInterface
 {
+    private ?ProducerConnection $producerConnection = null;
+
     public function __construct(
-        private readonly ProducerConnection $producerConnection,
+        private readonly ProducerFactory $producerFactory,
         private readonly LoggerInterface $logger,
         private readonly SerializerInterface $serializer,
     ) {
@@ -52,13 +55,13 @@ final class PulsarSender implements SenderInterface
         $messageKeyStamp = $envelope->last(MessageKeyStamp::class);
 
         try {
-            $topic = $this->producerConnection->getProducerTopic();
+            $topic = $this->producerFactory->getTopic();
         } catch (OptionsException $exception) {
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
 
         try {
-            $messageId = $this->producerConnection->send(
+            $messageId = $this->getProducerConnection()->send(
                 payload: $messagePayload,
                 properties: $encoded['headers'],
                 delaySeconds: $delaySeconds,
@@ -92,5 +95,30 @@ final class PulsarSender implements SenderInterface
             // in TransportException to avoid leaking implementation-specific exceptions.
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
+    }
+
+    /**
+     * Creates the connection on the first call, inside the try/catch of the calling method, so a connection or config
+     * error is logged and turned into a TransportException like any other receive failure.
+     *
+     * @throws ConnectException
+     * @throws IOException
+     * @throws OptionsException
+     * @throws RuntimeException
+     */
+    private function getProducerConnection(): ProducerConnection
+    {
+        if (null === $this->producerConnection) {
+            $producer = $this->producerFactory->create();
+            $producerName = $this->producerFactory->getName();
+
+            $this->producerConnection = new ProducerConnection($this->logger, $producer, $producerName);
+
+            $this->logger->debug('Producer connection established.', [
+                'producer' => $producerName,
+            ]);
+        }
+
+        return $this->producerConnection;
     }
 }

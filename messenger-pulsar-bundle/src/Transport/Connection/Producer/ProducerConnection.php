@@ -1,0 +1,59 @@
+<?php
+
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer;
+
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
+use Psr\Log\LoggerInterface;
+use Pulsar\Exception\RuntimeException;
+use Pulsar\Producer;
+
+/**
+ * Receives a producer that is already connected. `PulsarSender` creates it on first use.
+ */
+class ProducerConnection
+{
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly Producer $producer,
+        private readonly ?string $producerName = null,
+    ) {
+    }
+
+    public function __destruct()
+    {
+        try {
+            $this->producer->close();
+
+            $this->logger->debug('Producer connection closed.', [
+                'producer' => $this->producerName,
+            ]);
+        } catch (\Throwable) {
+            // socket already closed by the broker; nothing to do
+        }
+    }
+
+    /**
+     * @param array<string, string> $properties
+     *
+     * @throws RuntimeException
+     */
+    public function send(
+        string $payload,
+        array $properties = [],
+        ?int $delaySeconds = null,
+        ?int $sequenceId = null,
+        ?string $key = null,
+    ): string {
+        $options = MessageHelper::createOptions($properties, $delaySeconds, $sequenceId, $key);
+
+        try {
+            $id = $this->producer->send($payload, $options);
+
+            MessageHelper::verifyId($id);
+
+            return $id;
+        } catch (\Exception $ex) {
+            throw new RuntimeException('An error occurred while sending the message.', 0, $ex);
+        }
+    }
+}

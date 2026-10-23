@@ -1,0 +1,198 @@
+<?php
+
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
+
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
+use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
+use Psr\Log\LoggerInterface;
+use Pulsar\Exception\IOException;
+use Pulsar\Exception\MessageNotFound;
+use Pulsar\Exception\OptionsException;
+use Pulsar\Exception\RuntimeException;
+use Pulsar\Message;
+
+/**
+ * Receives a consumer that is already connected. `PulsarReceiver` creates it on first use.
+ */
+final class ConsumerConnection
+{
+    /** @var Message[] */
+    private array $messages = [];
+
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly Consumer $consumer,
+        private readonly ?string $consumerName = null,
+    ) {
+    }
+
+    public function __destruct()
+    {
+        try {
+            $this->consumer->close();
+
+            $this->logger->debug('Consumer connection closed.', [
+                'consumer' => $this->consumerName,
+            ]);
+        } catch (\Throwable) {
+            // socket already closed by the broker; nothing to do
+        }
+    }
+
+    /**
+     * @throws RuntimeException
+     * @throws IOException
+     * @throws MessageNotFound
+     */
+    public function get(): ?Message
+    {
+        try {
+            $loop = false; // Only try receive the first message, do not wait for messages if the queue is empty
+            $message = $this->consumer->receive($loop);
+        } catch (MessageNotFound $exception) {
+            if (MessageNotFound::Ignore === $exception->getCode()) {
+                return null;
+            }
+
+            throw $exception;
+        }
+
+        return $message;
+    }
+
+    /**
+     * @throws RuntimeException
+     * @throws IOException
+     */
+    public function ack(Message $message): void
+    {
+        $this->consumer->ack($message);
+
+        $this->removeFromCache($message);
+    }
+
+    /**
+     * @param array<string, string> $properties
+     *
+     * @throws RuntimeException
+     */
+    public function sendToRetry(
+        string $retryTopic,
+        string $payload,
+        array $properties = [],
+        ?int $delaySeconds = null,
+        ?string $key = null,
+    ): string {
+        $options = MessageHelper::createOptions($properties, $delaySeconds, null, $key);
+
+        try {
+            $id = $this->consumer->sendToRetry($retryTopic, $payload, $options);
+
+            MessageHelper::verifyId($id);
+
+            return $id;
+        } catch (\Exception $ex) {
+            throw new RuntimeException('An error occurred while sending the message.', 0, $ex);
+        }
+    }
+
+    /**
+     * @return Message[]
+     *
+     * @throws IOException
+     * @throws OptionsException
+     * @throws RuntimeException
+     * @throws MessageNotFound
+     */
+    public function all(?int $limit = null): array
+    {
+        $allMessages = $this->findAll();
+
+        if (null === $limit) {
+            return $allMessages;
+        }
+        if ($limit <= 0) {
+            throw new OptionsException('Limit must be a positive integer.');
+        }
+
+        return array_slice($allMessages, 0, $limit);
+    }
+
+    /**
+     * @throws IOException
+     * @throws RuntimeException
+     * @throws MessageNotFound
+     */
+    public function find(mixed $id): ?Message
+    {
+        foreach ($this->findAll() as $message) {
+            if ($message->getMessageId() === $id) {
+                return $message;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @throws IOException
+     * @throws RuntimeException
+     * @throws MessageNotFound
+     */
+    public function getMessageCount(): int
+    {
+        return count($this->findAll());
+    }
+
+    /**
+     * @return Message[]
+     *
+     * @throws RuntimeException
+     * @throws IOException
+     * @throws MessageNotFound
+     */
+    private function findAll(): array
+    {
+        // This method is used by several commands that operate on the failed queue.
+        //
+        // The only way to retrieve all messages is to repeatedly call receive()
+        // until the queue becomes empty. However, once a message is received, it
+        // remains pending acknowledgment (ack) or rejection, so subsequent calls
+        // to receive() within the same process will not return those messages again.
+        //
+        // To ensure that subsequent calls to findAll() have access to the same
+        // messages retrieved by the first call, the messages are cached in an
+        // entity property and reused on subsequent calls.
+        if (!empty($this->messages)) {
+            return $this->messages;
+        }
+
+        while (true) {
+            try {
+                // Do not wait the message if there is no message available
+                $loop = false;
+
+                $message = $this->consumer->receive($loop);
+
+                $this->messages[] = $message;
+            } catch (MessageNotFound $exception) {
+                if (MessageNotFound::Ignore === $exception->getCode()) {
+                    return $this->messages;
+                }
+
+                throw $exception;
+            }
+        }
+    }
+
+    private function removeFromCache(Message $message): void
+    {
+        foreach ($this->messages as $key => $cachedMessage) {
+            if ($cachedMessage->getMessageId() === $message->getMessageId()) {
+                unset($this->messages[$key]);
+
+                break;
+            }
+        }
+    }
+}

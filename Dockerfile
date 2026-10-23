@@ -1,4 +1,4 @@
-FROM php:8.2.34-cli-trixie AS app_dev
+FROM php:8.2.35-cli-trixie AS app_dev
 
 RUN apt-get update -y \
     # symfony-cli

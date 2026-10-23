@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Unit\Transport\Connection;
+namespace App\Tests\Unit\Transport\Connection\Producer;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ProducerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -24,12 +24,14 @@ final class ProducerConnectionTest extends TestCase
     {
         $this->producer = $this->createMock(Producer::class);
 
-        $this->connection = new ProducerConnection(new NullLogger(), 'pulsar://localhost:6650', [
-            'producer' => ['topic' => 'persistent://public/default/test'],
-        ]);
+        $this->connection = new ProducerConnection(new NullLogger(), $this->producer);
+    }
 
-        // Inject the mocked producer, so getProducer() does not connect to a broker.
-        (new \ReflectionProperty(ProducerConnection::class, 'producer'))->setValue($this->connection, $this->producer);
+    public function testDestructClosesTheProducer(): void
+    {
+        $this->producer->expects($this->once())->method('close');
+
+        unset($this->connection);
     }
 
     public function testSendReturnsTheMessageId(): void

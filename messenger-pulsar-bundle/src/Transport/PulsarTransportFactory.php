@@ -2,8 +2,8 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ConsumerConnection;
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ProducerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Messenger\Transport\TransportFactoryInterface;
@@ -69,10 +69,21 @@ final class PulsarTransportFactory implements TransportFactoryInterface
         array $options,
         SerializerInterface $serializer,
     ): TransportInterface {
-        $consumerConnection = new ConsumerConnection($this->logger, $dsn, $options);
-        $producerConnection = new ProducerConnection($this->logger, $dsn, $options);
+        $sender = new PulsarSender(
+            new ProducerFactory($dsn, $options),
+            $this->logger,
+            $serializer,
+        );
 
-        return new PulsarTransport($consumerConnection, $producerConnection, $this->logger, $serializer);
+        $receiver = new PulsarReceiver(
+            new ConsumerFactory($dsn, $options),
+            $this->logger,
+            $serializer,
+        );
+
+        // The sender and the receiver are both created here, but each one reads its config section and connects
+        // only when Messenger calls one of its methods, so a transport can be used only to produce or only to consume.
+        return new PulsarTransport($sender, $receiver);
     }
 
     /**

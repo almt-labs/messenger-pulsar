@@ -2,7 +2,8 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ConsumerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
@@ -25,8 +26,10 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
 final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwareInterface
 {
+    private ?ConsumerConnection $consumerConnection = null;
+
     public function __construct(
-        private readonly ConsumerConnection $consumerConnection,
+        private readonly ConsumerFactory $consumerFactory,
         private readonly LoggerInterface $logger,
         private readonly SerializerInterface $serializer,
     ) {
@@ -59,7 +62,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     public function get(): iterable
     {
         try {
-            $message = $this->consumerConnection->get();
+            $message = $this->getConsumerConnection()->get();
 
             if (null === $message) {
                 return [];
@@ -109,7 +112,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         $messagePayload = $message->getPayload();
 
         try {
-            $this->consumerConnection->ack($message);
+            $this->getConsumerConnection()->ack($message);
 
             $this->logger->info('Message acknowledged.', [
                 'id' => $messageId,
@@ -150,7 +153,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         $messagePayload = $message->getPayload();
 
         try {
-            $this->consumerConnection->ack($message);
+            $this->getConsumerConnection()->ack($message);
 
             $this->logger->info('Message rejected.', [
                 'id' => $messageId,
@@ -216,8 +219,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         $messagePayload = $message->getPayload();
 
         try {
-            $retryMessageId = $this->consumerConnection->sendToRetry(
-                topic: $message->getTopic(),
+            $retryMessageId = $this->getConsumerConnection()->sendToRetry(
+                retryTopic: $this->consumerFactory->getRetryTopic($topic),
                 payload: $encoded['body'],
                 properties: $properties,
                 delaySeconds: $delaySeconds,
@@ -264,7 +267,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     public function all(?int $limit = null): iterable
     {
         try {
-            $messages = $this->consumerConnection->all($limit);
+            $messages = $this->getConsumerConnection()->all($limit);
 
             if (empty($messages)) {
                 return [];
@@ -289,7 +292,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     public function find(mixed $id): ?Envelope
     {
         try {
-            $message = $this->consumerConnection->find($id);
+            $message = $this->getConsumerConnection()->find($id);
 
             if (null === $message) {
                 return null;
@@ -311,7 +314,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     public function getMessageCount(): int
     {
         try {
-            return $this->consumerConnection->getMessageCount();
+            return $this->getConsumerConnection()->getMessageCount();
         } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
@@ -354,7 +357,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
             ]);
 
             try {
-                $this->consumerConnection->ack($message);
+                $this->getConsumerConnection()->ack($message);
 
                 $this->logger->info('Undecodable message rejected.', [
                     'id' => $message->getMessageId(),
@@ -369,6 +372,31 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 
             throw $exception;
         }
+    }
+
+    /**
+     * Creates the connection on the first call, inside the try/catch of the calling method, so a connection or config
+     * error is logged and turned into a TransportException like any other receive failure.
+     *
+     * @throws ConnectException
+     * @throws IOException
+     * @throws OptionsException
+     * @throws RuntimeException
+     */
+    private function getConsumerConnection(): ConsumerConnection
+    {
+        if (null === $this->consumerConnection) {
+            $consumerName = $this->consumerFactory->getName();
+            $consumer = $this->consumerFactory->create();
+
+            $this->consumerConnection = new ConsumerConnection($this->logger, $consumer, $consumerName);
+
+            $this->logger->debug('Consumer connection established.', [
+                'consumer' => $consumerName,
+            ]);
+        }
+
+        return $this->consumerConnection;
     }
 
     /**
