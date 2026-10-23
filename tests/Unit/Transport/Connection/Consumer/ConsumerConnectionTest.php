@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerConnection;
-use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;

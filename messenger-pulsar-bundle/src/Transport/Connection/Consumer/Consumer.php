@@ -1,6 +1,6 @@
 <?php
 
-namespace AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp;
+namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
 use Pulsar\Authentication\Authentication;
 use Pulsar\Client;

@@ -3,7 +3,6 @@
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
-use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
 use Psr\Log\LoggerInterface;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\MessageNotFound;

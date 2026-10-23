@@ -3,7 +3,6 @@
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ClientOptionsConfigurator;
-use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use Pulsar\ConsumerOptions;
 use Pulsar\Exception\ConnectException;

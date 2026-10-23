@@ -9,7 +9,7 @@
  * file that was distributed with this source code.
  */
 
-namespace AlmtLabs\MessengerPulsarBundle\Transport\Override\SymfonyMessenger\EventListener;
+namespace AlmtLabs\MessengerPulsarBundle\Transport\SymfonyMessenger\EventListener;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransport;
 use Psr\Container\ContainerInterface;

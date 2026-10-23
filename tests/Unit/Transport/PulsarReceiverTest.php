@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
-use AlmtLabs\MessengerPulsarBundle\Transport\Override\PulsarClientPhp\Consumer;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
