@@ -62,29 +62,17 @@ class ConsumerFactory
             $consumerOptions->setConsumerName($name);
         }
 
-        $rootTopic = $this->config['topic'] ?? null;
-        $topic = $consumerConfig['topic'] ?? null;
-        $topics = empty($topic) ? ($consumerConfig['topics'] ?? []) : [$topic];
-
-        if (!empty($topics)) {
-            if (!empty($rootTopic)) {
-                throw new OptionsException('The root options cannot be set when consumer options are set.');
-            }
-
-            $consumerOptions->setTopics($topics);
-        } elseif (empty($rootTopic)) {
-            throw new OptionsException("When consumer options aren't set, the root topic option is required.");
-        } else {
-            $consumerOptions->setTopic($rootTopic);
-        }
-
         $subscriptionConfig = $consumerConfig['subscription'] ?? null;
 
         if (empty($subscriptionConfig)) {
             throw new OptionsException('Subscription options are required when consumer options are set.');
         }
 
-        $consumerOptions->setSubscription($this->getSubscriptionName());
+        $subscriptionName = $this->getSubscriptionName();
+
+        $consumerOptions->setTopics($this->getTopics($subscriptionName));
+
+        $consumerOptions->setSubscription($subscriptionName);
 
         $consumerOptions->setSubscriptionType(match ($subscriptionConfig['type'] ?? null) {
             'Exclusive' => SubscriptionType::Exclusive,
@@ -98,18 +86,7 @@ class ConsumerFactory
             default => InitialPosition::Latest(),
         });
 
-        if ($this->isRetryTopicDerived()) {
-            /**
-             * @var list<string> $topics
-             */
-            $topics = $consumerOptions->getTopics();
-
-            $retryTopics = array_map($this->getRetryTopic(...), $topics);
-
-            $consumerOptions->setTopics(array_merge($topics, $retryTopics));
-        }
-
-        $consumerOptions->setReceiveQueueSize($consumerConfig['receive_queue_size'] ?? 1000);
+        $consumerOptions->setReceiveQueueSize($this->getReceiveQueueSize());
 
         $reconnectPolicyConfig = $consumerConfig['reconnect_policy'] ?? [];
 
@@ -123,6 +100,14 @@ class ConsumerFactory
     }
 
     /**
+     * @throws OptionsException
+     */
+    public function getName(): ?string
+    {
+        return $this->getConsumerConfig()['name'] ?? null;
+    }
+
+    /**
      * Returns the topic a failed message from the given topic is sent to for retry.
      *
      * @throws OptionsException
@@ -133,38 +118,80 @@ class ConsumerFactory
             return $topic;
         }
 
-        if (preg_match('/-retry$/', $topic)) {
+        return $this->deriveRetryTopic($topic, $this->getSubscriptionName());
+    }
+
+    /**
+     * Returns the topics the consumer subscribes to: the configured ones and, when the retry topic is derived,
+     * their retry topics for the given subscription, each topic followed by its retry topic, without duplicates.
+     *
+     * @return list<string>
+     *
+     * @throws OptionsException
+     */
+    private function getTopics(string $subscriptionName): array
+    {
+        $rootTopic = $this->config['topic'] ?? null;
+        $consumerConfig = $this->getConsumerConfig();
+        $topic = $consumerConfig['topic'] ?? null;
+        $topics = empty($topic) ? ($consumerConfig['topics'] ?? []) : [$topic];
+
+        if (!empty($topics)) {
+            if (!empty($rootTopic)) {
+                throw new OptionsException('The root options cannot be set when consumer options are set.');
+            }
+        } elseif (empty($rootTopic)) {
+            throw new OptionsException("When consumer options aren't set, the root topic option is required.");
+        } else {
+            $topics = [$rootTopic];
+        }
+
+        if (!$this->isRetryTopicDerived()) {
+            return $topics;
+        }
+
+        $topicsWithRetry = [];
+
+        foreach ($topics as $topic) {
+            $topicsWithRetry[] = $topic;
+            $topicsWithRetry[] = $this->deriveRetryTopic($topic, $subscriptionName);
+        }
+
+        // a configured retry topic derives to itself
+        return array_values(array_unique($topicsWithRetry));
+    }
+
+    private function deriveRetryTopic(string $topic, string $subscriptionName): string
+    {
+        // remove partition topic flag
+        $topic = (string) preg_replace('/-partition-\d+$/', '', $topic);
+        $suffix = sprintf('-%s-retry', $subscriptionName);
+
+        // already this subscription's retry topic: keep it, so a message failing again isn't sent to a new topic
+        if (str_ends_with($topic, $suffix)) {
             return $topic;
         }
 
-        return sprintf(
-            '%s-%s-retry',
-            // remove partition topic flag
-            preg_replace('/-partition-\d+/', '', $topic),
-            $this->getSubscriptionName()
-        );
+        return $topic.$suffix;
     }
 
     /**
+     * Validated here because the client silently replaces a negative size with 1000 and accepts 0.
+     *
      * @throws OptionsException
      */
-    public function getName(): ?string
+    private function getReceiveQueueSize(): int
     {
-        return $this->getConsumerConfig()['name'] ?? null;
-    }
+        $receiveQueueSize = $this->getConsumerConfig()['receive_queue_size'] ?? 1000;
 
-    /**
-     * @throws OptionsException
-     */
-    private function getSubscriptionName(): string
-    {
-        $subscriptionName = $this->getConsumerConfig()['subscription']['name'] ?? null;
-
-        if (empty($subscriptionName)) {
-            throw new OptionsException('Subscription name is required when subscription options are set.');
+        if ($receiveQueueSize <= 0) {
+            throw new OptionsException(sprintf(
+                'Invalid receive_queue_size "%d". Expected a number greater than 0.',
+                $receiveQueueSize,
+            ));
         }
 
-        return $subscriptionName;
+        return $receiveQueueSize;
     }
 
     /**
@@ -185,6 +212,20 @@ class ConsumerFactory
         }
 
         return self::RETRY_TOPIC_DERIVED === $retryTopic;
+    }
+
+    /**
+     * @throws OptionsException
+     */
+    private function getSubscriptionName(): string
+    {
+        $subscriptionName = $this->getConsumerConfig()['subscription']['name'] ?? null;
+
+        if (empty($subscriptionName)) {
+            throw new OptionsException('Subscription name is required when subscription options are set.');
+        }
+
+        return $subscriptionName;
     }
 
     /**

@@ -8,6 +8,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pulsar\Exception\OptionsException;
+use Pulsar\Proto\CommandSubscribe\InitialPosition;
+use Pulsar\SubscriptionType;
 
 /**
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
@@ -16,77 +18,231 @@ use Pulsar\Exception\OptionsException;
 final class ConsumerFactoryTest extends TestCase
 {
     private const DSN = 'pulsar://localhost:6650';
+    private const SUBSCRIPTION_NAME = 'sub';
 
-    public function testCreateSubscribesToTheDerivedRetryTopics(): void
+    /**
+     * Every value differs from its default, so a value that is ignored can't pass by matching the default.
+     */
+    public function testCreateUsesTheConsumerConfig(): void
     {
         $options = $this->createFactory([
             'consumer' => [
-                'topics' => ['persistent://public/default/a', 'persistent://public/default/b-retry'],
-                'subscription' => ['name' => 'sub'],
+                'name' => 'consumer-1',
+                'topic' => 'persistent://public/default/a',
+                'subscription' => [
+                    'name' => self::SUBSCRIPTION_NAME,
+                    'type' => 'Failover',
+                    'initial_position' => 'Earliest',
+                ],
+                'receive_queue_size' => 500,
+                'reconnect_policy' => ['status' => true, 'interval' => 10, 'limit' => 0],
             ],
         ])->createOptions();
 
-        self::assertSame([
-            'persistent://public/default/a',
-            'persistent://public/default/b-retry',
-            'persistent://public/default/a-sub-retry',
-            'persistent://public/default/b-retry',
-        ], $options->getTopics());
-        self::assertSame('sub', $options->getSubscriptionName());
+        self::assertSame('consumer-1', $options->getConsumerName());
+        self::assertSame(self::SUBSCRIPTION_NAME, $options->getSubscriptionName());
+        // the client returns the subscription type as a string
+        self::assertSame((string) SubscriptionType::Failover, $options->getSubscriptionType());
+        self::assertSame(InitialPosition::Earliest(), $options->getSubscriptionInitialPosition());
+        self::assertSame(500, $options->getReceiveQueueSize());
+        self::assertSame(['status' => true, 'interval' => 10, 'limit' => 0], $options->getReconnectPolicy());
     }
 
-    public function testCreateDoesNotAddRetryTopicsWhenRetryTopicIsSame(): void
+    public function testCreateUsesTheDefaultsForTheOptionalConsumerConfig(): void
     {
         $options = $this->createFactory([
             'consumer' => [
                 'topic' => 'persistent://public/default/a',
-                'retry_topic' => ConsumerFactory::RETRY_TOPIC_SAME,
-                'subscription' => ['name' => 'sub'],
+                'subscription' => ['name' => self::SUBSCRIPTION_NAME],
             ],
         ])->createOptions();
 
-        self::assertSame(['persistent://public/default/a'], $options->getTopics());
+        self::assertSame((string) SubscriptionType::Shared, $options->getSubscriptionType());
+        self::assertSame(InitialPosition::Latest(), $options->getSubscriptionInitialPosition());
+        self::assertSame(1000, $options->getReceiveQueueSize());
+        self::assertSame(['status' => false, 'interval' => 3, 'limit' => 5], $options->getReconnectPolicy());
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{string, string, string}>
+     */
+    private static function retryTopicCases(): iterable
+    {
+        yield 'plain topic' => [
+            self::SUBSCRIPTION_NAME,
+            'persistent://public/default/a',
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry',
+        ];
+        yield 'partitioned topic' => [
+            self::SUBSCRIPTION_NAME,
+            'persistent://public/default/a-partition-3',
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry',
+        ];
+        yield 'already a retry topic' => [
+            self::SUBSCRIPTION_NAME,
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry',
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry',
+        ];
+        yield 'partitioned retry topic' => [
+            self::SUBSCRIPTION_NAME,
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry-partition-0',
+            'persistent://public/default/a-'.self::SUBSCRIPTION_NAME.'-retry',
+        ];
+        yield 'topic ending in -retry' => [
+            self::SUBSCRIPTION_NAME,
+            'persistent://public/default/payment-retry',
+            'persistent://public/default/payment-retry-'.self::SUBSCRIPTION_NAME.'-retry',
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
      */
     public static function retryTopicProvider(): iterable
     {
-        yield 'plain topic' => [
-            'persistent://public/default/a',
-            'persistent://public/default/a-sub-retry',
+        foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic]) {
+            yield "{$name} (same)" => [
+                $subscriptionName,
+                ConsumerFactory::RETRY_TOPIC_SAME,
+                $topic,
+                $topic,
+            ];
+        }
+
+        foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic, $retryTopic]) {
+            yield "{$name} (derived)" => [
+                $subscriptionName,
+                ConsumerFactory::RETRY_TOPIC_DERIVED,
+                $topic,
+                $retryTopic,
+            ];
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, list<string>}>
+     */
+    public static function topicsProvider(): iterable
+    {
+        foreach (self::retryTopicProvider() as $name => [$subscriptionName, $retryTopicType, $topic, $retryTopic]) {
+            yield $name => [
+                $subscriptionName,
+                $retryTopicType,
+                $topic,
+                // with the same retry topic, the retry topic is the topic itself
+                array_values(array_unique([$topic, $retryTopic])),
+            ];
+        }
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('topicsProvider')]
+    public function testCreateSubscribesToTheRootTopicAndItsRetryTopic(
+        string $subscriptionName,
+        string $retryTopicType,
+        string $rootTopic,
+        array $expected,
+    ): void {
+        $options = $this->createFactory([
+            'topic' => $rootTopic,
+            'consumer' => [
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
+            ],
+        ])->createOptions();
+
+        self::assertSame($expected, $options->getTopics());
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('topicsProvider')]
+    public function testCreateSubscribesToTheConsumerTopicAndItsRetryTopic(
+        string $subscriptionName,
+        string $retryTopicType,
+        string $topic,
+        array $expected,
+    ): void {
+        $options = $this->createFactory([
+            'consumer' => [
+                'topic' => $topic,
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
+            ],
+        ])->createOptions();
+
+        self::assertSame($expected, $options->getTopics());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, list<string>, list<string>}>
+     */
+    public static function consumerTopicsProvider(): iterable
+    {
+        $topics = [];
+        $topicsWithRetryTopics = [];
+
+        foreach (self::retryTopicCases() as [, $topic, $retryTopic]) {
+            $topics[] = $topic;
+            $topicsWithRetryTopics[] = $topic;
+            $topicsWithRetryTopics[] = $retryTopic;
+        }
+
+        yield 'same' => [
+            self::SUBSCRIPTION_NAME,
+            ConsumerFactory::RETRY_TOPIC_SAME,
+            $topics,
+            $topics,
         ];
-        yield 'partitioned topic' => [
-            'persistent://public/default/a-partition-3',
-            'persistent://public/default/a-sub-retry',
+        // each topic followed by its retry topic, listed once: several topics derive to the same retry topic
+        yield 'derived' => [
+            self::SUBSCRIPTION_NAME,
+            ConsumerFactory::RETRY_TOPIC_DERIVED,
+            $topics,
+            array_values(array_unique($topicsWithRetryTopics)),
         ];
-        yield 'already a retry topic' => [
-            'persistent://public/default/a-sub-retry',
-            'persistent://public/default/a-sub-retry',
-        ];
+    }
+
+    /**
+     * @param list<string> $topics
+     * @param list<string> $expected
+     */
+    #[DataProvider('consumerTopicsProvider')]
+    public function testCreateSubscribesToTheConsumerTopicsAndTheirRetryTopics(
+        string $subscriptionName,
+        string $retryTopicType,
+        array $topics,
+        array $expected,
+    ): void {
+        $options = $this->createFactory([
+            'consumer' => [
+                'topics' => $topics,
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
+            ],
+        ])->createOptions();
+
+        self::assertSame($expected, $options->getTopics());
     }
 
     #[DataProvider('retryTopicProvider')]
-    public function testGetRetryTopicDerivesTheTopicPerSubscription(string $topic, string $expected): void
-    {
-        $factory = $this->createFactory([
-            'consumer' => ['topic' => 'persistent://public/default/a', 'subscription' => ['name' => 'sub']],
-        ]);
-
-        self::assertSame($expected, $factory->getRetryTopic($topic));
-    }
-
-    public function testGetRetryTopicReturnsTheSameTopicWhenRetryTopicIsSame(): void
-    {
+    public function testGetRetryTopic(
+        string $subscriptionName,
+        string $retryTopicType,
+        string $topic,
+        string $expected,
+    ): void {
         $factory = $this->createFactory([
             'consumer' => [
-                'retry_topic' => ConsumerFactory::RETRY_TOPIC_SAME,
-                'subscription' => ['name' => 'sub'],
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
             ],
         ]);
 
-        self::assertSame('persistent://public/default/a', $factory->getRetryTopic('persistent://public/default/a'));
+        self::assertSame($expected, $factory->getRetryTopic($topic));
     }
 
     /**
@@ -126,6 +282,26 @@ final class ConsumerFactoryTest extends TestCase
                 ],
             ],
             'Invalid retry_topic "other". Expected "same" or "derived".',
+        ];
+        yield 'zero receive queue size' => [
+            [
+                'consumer' => [
+                    'topic' => 'persistent://public/default/a',
+                    'receive_queue_size' => 0,
+                    'subscription' => ['name' => 'sub'],
+                ],
+            ],
+            'Invalid receive_queue_size "0". Expected a number greater than 0.',
+        ];
+        yield 'negative receive queue size' => [
+            [
+                'consumer' => [
+                    'topic' => 'persistent://public/default/a',
+                    'receive_queue_size' => -1,
+                    'subscription' => ['name' => 'sub'],
+                ],
+            ],
+            'Invalid receive_queue_size "-1". Expected a number greater than 0.',
         ];
     }
 
