@@ -61,16 +61,7 @@ class ProducerFactory
 
         $producerOptions->setTopic($this->getTopic());
 
-        $compressionType = $producerConfig['compression_type'] ?? null;
-
-        $producerOptions->setCompression(match ($compressionType) {
-            null, 'NONE' => CompressionType::NONE_VALUE,
-            'ZLIB' => CompressionType::ZLIB_VALUE,
-            'ZSTD' => CompressionType::ZSTD_VALUE,
-            default => throw new OptionsException(
-                sprintf('Invalid compression_type "%s". Expected "NONE", "ZLIB" or "ZSTD".', $compressionType)
-            ),
-        });
+        $producerOptions->setCompression($this->getCompressionType());
 
         if (null !== $initialSubscriptionName = $producerConfig['initial_subscription_name'] ?? null) {
             $producerOptions->setInitialSubscriptionName($initialSubscriptionName);
@@ -108,6 +99,25 @@ class ProducerFactory
     public function getName(): ?string
     {
         return $this->getProducerConfig()['name'] ?? null;
+    }
+
+    /**
+     * @return CompressionType::*_VALUE
+     *
+     * @throws OptionsException
+     */
+    public function getCompressionType(): int
+    {
+        $compressionType = $this->getProducerConfig()['compression_type'] ?? null;
+
+        return match ($compressionType) {
+            null, 'NONE' => CompressionType::NONE_VALUE,
+            'ZLIB' => CompressionType::ZLIB_VALUE,
+            'ZSTD' => CompressionType::ZSTD_VALUE,
+            default => throw new OptionsException(
+                sprintf('Invalid compression_type "%s". Expected "NONE", "ZLIB" or "ZSTD".', $compressionType)
+            ),
+        };
     }
 
     /**

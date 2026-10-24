@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pulsar\Exception\OptionsException;
+use Pulsar\Proto\CompressionType;
 
 /**
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
@@ -30,6 +31,29 @@ final class ProducerFactoryTest extends TestCase
         self::assertSame(['persistent://public/default/a'], $options->getTopics());
         self::assertSame('producer-1', $options->getProducerName());
         self::assertSame('sub', $options->getInitialSubscriptionName());
+    }
+
+    /**
+     * @return iterable<string, array{?string, int}>
+     */
+    public static function compressionTypeProvider(): iterable
+    {
+        yield 'not set' => [null, CompressionType::NONE_VALUE];
+        yield 'NONE' => ['NONE', CompressionType::NONE_VALUE];
+        yield 'ZLIB' => ['ZLIB', CompressionType::ZLIB_VALUE];
+        yield 'ZSTD' => ['ZSTD', CompressionType::ZSTD_VALUE];
+    }
+
+    #[DataProvider('compressionTypeProvider')]
+    public function testGetCompressionTypeMapsTheConfig(?string $compressionType, int $expected): void
+    {
+        $producerConfig = ['topic' => 'persistent://public/default/a'];
+
+        if (null !== $compressionType) {
+            $producerConfig['compression_type'] = $compressionType;
+        }
+
+        self::assertSame($expected, $this->createFactory(['producer' => $producerConfig])->getCompressionType());
     }
 
     public function testGetTopicFallsBackToTheRootTopic(): void

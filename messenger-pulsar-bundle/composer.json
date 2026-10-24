@@ -20,10 +20,12 @@
     "require": {
         "php": ">=8.1",
         "ext-bcmath": "*",
+        "ext-zlib": "*",
         "ikilobyte/pulsar-client-php": "^1.4",
         "symfony/messenger": "6.4.*"
     },
     "suggest": {
+        "ext-zstd": "Required to use the ZSTD compression_type",
         "symfony/serializer": "To use messenger.transport.symfony_serializer (JSON) as the transport serializer",
         "symfony/property-access": "Required by the symfony/serializer ObjectNormalizer to (de)normalize the messages and the stamps"
     }

@@ -10,10 +10,10 @@ RUN apt-get update -y \
     && docker-php-ext-install \
     -j$(nproc) \
     bcmath \
-    # xdebug
+    # xdebug, zstd (compression_type ZSTD)
     && apt-get install -y $PHPIZE_DEPS \
-    && pecl install xdebug-3.5.3 \
-    && docker-php-ext-enable xdebug \
+    && pecl install xdebug-3.5.3 zstd-0.18.0 \
+    && docker-php-ext-enable xdebug zstd \
     && apt-get purge -y --auto-remove $PHPIZE_DEPS \
     # clear
     && apt-get clean \

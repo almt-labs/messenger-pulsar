@@ -12,15 +12,17 @@
             "dist": {
                 "type": "path",
                 "url": "messenger-pulsar-bundle",
-                "reference": "ca6cabe1a676c8bba39522d40e8af8af40aa18a0"
+                "reference": "4a2fc49f232dbc3f9cd3dc7fe89d54b64b10f021"
             },
             "require": {
                 "ext-bcmath": "*",
+                "ext-zlib": "*",
                 "ikilobyte/pulsar-client-php": "^1.4",
                 "php": ">=8.1",
                 "symfony/messenger": "6.4.*"
             },
             "suggest": {
+                "ext-zstd": "Required to use the ZSTD compression_type",
                 "symfony/property-access": "Required by the symfony/serializer ObjectNormalizer to (de)normalize the messages and the stamps",
                 "symfony/serializer": "To use messenger.transport.symfony_serializer (JSON) as the transport serializer"
             },
@@ -6004,6 +6006,6 @@
         "ext-ctype": "*",
         "ext-iconv": "*"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "plugin-api-version": "2.9.0"
 }
