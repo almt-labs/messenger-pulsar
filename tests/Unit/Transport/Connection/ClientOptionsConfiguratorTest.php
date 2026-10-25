@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Tests\Unit\Transport\Connection;
+
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ClientOptionsConfigurator;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Pulsar\Authentication\Jwt;
+use Pulsar\Exception\OptionsException;
+use Pulsar\Options;
+use Pulsar\ProducerOptions;
+use Pulsar\TLSOptions;
+
+/**
+ * @phpstan-import-type PulsarConfig from PulsarTransportFactory
+ */
+#[CoversClass(ClientOptionsConfigurator::class)]
+final class ClientOptionsConfiguratorTest extends TestCase
+{
+    private const DSN = 'pulsar://localhost:6650';
+    private const SSL_DSN = 'pulsar+ssl://localhost:6651';
+    private const MISSING_FILE = '/path/that/does/not/exist.pem';
+
+    private string $existingFile;
+
+    protected function setUp(): void
+    {
+        $existingFile = tempnam(sys_get_temp_dir(), 'pulsar-tls-');
+        self::assertIsString($existingFile);
+
+        $this->existingFile = $existingFile;
+    }
+
+    protected function tearDown(): void
+    {
+        if (file_exists($this->existingFile)) {
+            unlink($this->existingFile);
+        }
+    }
+
+    public function testConfigureReturnsTheSameOptionsInstance(): void
+    {
+        $options = new ProducerOptions();
+
+        self::assertSame($options, ClientOptionsConfigurator::configure($options, self::DSN, ['connection' => []]));
+    }
+
+    public function testConfigureLeavesTheOptionsUnchangedWithoutConnectionConfig(): void
+    {
+        $options = new ProducerOptions();
+        $expected = $options->all();
+
+        ClientOptionsConfigurator::configure($options, self::DSN);
+
+        self::assertSame($expected, $options->all());
+    }
+
+    public function testConfigureUsesTheDefaultConnectTimeout(): void
+    {
+        $options = new ProducerOptions();
+        $options->setConnectTimeout(30);
+
+        ClientOptionsConfigurator::configure($options, self::DSN, ['connection' => []]);
+
+        self::assertSame(10, $options->offsetGet(Options::CONNECT_TIMEOUT));
+        self::assertNull($options->offsetGet(Options::Authentication));
+        self::assertNull($options->offsetGet(Options::PROXY_URL));
+        self::assertNull($options->offsetGet('tls'));
+    }
+
+    public function testConfigureAppliesTheConnectionConfig(): void
+    {
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::DSN, [
+            'connection' => [
+                'connect_timeout' => 5,
+                'jwt_token' => 'token',
+                'proxy_url' => 'pulsar://proxy:6650',
+            ],
+        ]);
+
+        self::assertSame(5, $options->offsetGet(Options::CONNECT_TIMEOUT));
+        self::assertSame('pulsar://proxy:6650', $options->offsetGet(Options::PROXY_URL));
+
+        $authentication = $options->offsetGet(Options::Authentication);
+        self::assertInstanceOf(Jwt::class, $authentication);
+        self::assertSame('token', $authentication->authData());
+    }
+
+    public function testConfigureAppliesTheTlsDefaults(): void
+    {
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, [
+            'connection' => ['tls' => []],
+        ]);
+
+        $tlsOptions = $options->getTLS();
+        self::assertInstanceOf(TLSOptions::class, $tlsOptions);
+        self::assertSame(self::SSL_DSN, $tlsOptions->offsetGet(Options::URL));
+
+        $data = $tlsOptions->all();
+        self::assertTrue($data['verify_peer']);
+        self::assertTrue($data['verify_peer_name']);
+        self::assertSame('', $data['cafile']);
+        self::assertArrayNotHasKey('local_cert', $data);
+    }
+
+    public function testConfigureAppliesTheTlsConfig(): void
+    {
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, [
+            'connection' => [
+                'tls' => [
+                    'cert' => $this->existingFile,
+                    'key' => $this->existingFile,
+                    'cacert' => $this->existingFile,
+                    'verify_peer' => false,
+                    'verify_host' => false,
+                ],
+            ],
+        ]);
+
+        $tlsOptions = $options->getTLS();
+        self::assertInstanceOf(TLSOptions::class, $tlsOptions);
+
+        $data = $tlsOptions->all();
+        self::assertSame($this->existingFile, $data['local_cert']);
+        self::assertSame($this->existingFile, $data['local_pk']);
+        self::assertSame($this->existingFile, $data['cafile']);
+        self::assertFalse($data['verify_peer']);
+        self::assertFalse($data['verify_peer_name']);
+    }
+
+    /**
+     * @return iterable<string, array{string, PulsarConfig, string}>
+     */
+    public static function invalidTlsConfigProvider(): iterable
+    {
+        yield 'insecure DSN' => [
+            self::DSN,
+            ['connection' => ['tls' => []]],
+            'TLS options provided but DSN does not indicate a secure connection.',
+        ];
+        yield 'missing cert' => [
+            self::SSL_DSN,
+            ['connection' => ['tls' => ['cert' => self::MISSING_FILE]]],
+            sprintf('TLS certificate file "%s" does not exist.', self::MISSING_FILE),
+        ];
+        yield 'missing key' => [
+            self::SSL_DSN,
+            ['connection' => ['tls' => ['key' => self::MISSING_FILE]]],
+            sprintf('TLS key file "%s" does not exist.', self::MISSING_FILE),
+        ];
+        yield 'missing cacert' => [
+            self::SSL_DSN,
+            ['connection' => ['tls' => ['cacert' => self::MISSING_FILE]]],
+            sprintf('TLS CA certificate file "%s" does not exist.', self::MISSING_FILE),
+        ];
+    }
+
+    /**
+     * @param PulsarConfig $config
+     */
+    #[DataProvider('invalidTlsConfigProvider')]
+    public function testConfigureRejectsAnInvalidTlsConfig(string $dsn, array $config, string $message): void
+    {
+        $this->expectException(OptionsException::class);
+        $this->expectExceptionMessage($message);
+
+        ClientOptionsConfigurator::configure(new ProducerOptions(), $dsn, $config);
+    }
+}
