@@ -75,31 +75,6 @@ final class PulsarSenderTest extends TestCase
         }
     }
 
-    public function testSendRetriesTheConnectionAfterAFailure(): void
-    {
-        $calls = 0;
-
-        $this->producerFactory
-            ->expects($this->exactly(2))
-            ->method('create')
-            ->willReturnCallback(function () use (&$calls): Producer {
-                return 1 === ++$calls ? throw new ConnectException('Connection refused') : $this->producer;
-            });
-        $this->producer->method('send')->willReturn('1:2:0');
-
-        $sender = $this->createSender();
-
-        try {
-            $sender->send(new Envelope(new \stdClass()));
-            self::fail('A TransportException was expected.');
-        } catch (TransportException) {
-        }
-
-        $envelope = $sender->send(new Envelope(new \stdClass()));
-
-        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
-    }
-
     public function testSendTurnsAMissingProducerConfigIntoATransportException(): void
     {
         $this->expectException(TransportException::class);

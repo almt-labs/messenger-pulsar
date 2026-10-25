@@ -34,7 +34,7 @@ final class MessageHelperTest extends TestCase
     {
         yield 'delay only' => [30, null, null, [
             MessageOptions::PROPERTIES => [],
-            MessageOptions::DELAY_SECONDS => 30
+            MessageOptions::DELAY_SECONDS => 30,
         ]];
         yield 'sequence id only' => [null, 5, null, [
             MessageOptions::PROPERTIES => [],
@@ -42,8 +42,8 @@ final class MessageHelperTest extends TestCase
         ]];
         yield 'key only' => [null, null, 'key-1', [
             MessageOptions::PROPERTIES => [],
-            MessageOptions::KEY => 'key-1']
-        ];
+            MessageOptions::KEY => 'key-1',
+        ]];
         yield 'zero and empty values' => [0, 0, '', [
             MessageOptions::PROPERTIES => [],
             MessageOptions::DELAY_SECONDS => 0,

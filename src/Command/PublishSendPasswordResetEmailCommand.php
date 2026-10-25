@@ -36,7 +36,7 @@ class PublishSendPasswordResetEmailCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        if (null === $email = $input->getArgument('email')) {
+        if (!is_string($email = $input->getArgument('email'))) {
             $email = 'messenger.pulsar@almt-labs.gov';
         }
 
