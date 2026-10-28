@@ -22,6 +22,8 @@ SERVICE_APP=app
 SERVICE_PULSAR=pulsar
 SERVICE_DEKAF=dekaf
 
+DOCKER_COMPOSE_FILE=docker/development/compose.yml
+
 .PHONY: help
 
 help:
@@ -144,7 +146,7 @@ help:
 	@echo ''
 	@echo '  ${COLOR_ITEM}lint${COLOR_RESET}                   Run PHPCSFixer check and PHPStan analysis'
 	@echo ''
-	@echo '  ${COLOR_ITEM}check${COLOR_RESET}                  Run requirements, lint and security'
+	@echo '  ${COLOR_ITEM}check${COLOR_RESET}                  Run requirements, lint, security and test'
 	@echo ''
 	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
 	@echo '                           Options:'
@@ -163,22 +165,22 @@ help:
 .PHONY: build rebuild up down run exec bash shell log
 
 build:
-	DOCKER_BUILDKIT=1 docker compose build $(options) $(if $(service),$(service),)
+	DOCKER_BUILDKIT=1 docker compose --file $(DOCKER_COMPOSE_FILE) build $(options) $(if $(service),$(service),)
 
 rebuild:
 	$(CMAKE) build options="--no-cache $(options)"
 
 up:
-	docker compose up --detach
+	docker compose --file $(DOCKER_COMPOSE_FILE) up --detach
 
 down:
-	docker compose down
+	docker compose --file $(DOCKER_COMPOSE_FILE) down
 
 run:
-	docker compose run --rm $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
+	docker compose --file $(DOCKER_COMPOSE_FILE) run --rm $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
 
 exec:
-	docker compose exec $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
+	docker compose --file $(DOCKER_COMPOSE_FILE) exec $(if $(service),$(service),$(SERVICE_APP)) $(cmd)
 
 bash:
 	$(CMAKE) run cmd="/bin/bash $(cmd)"
@@ -187,7 +189,7 @@ shell:
 	$(CMAKE) run cmd="/bin/sh $(cmd)"
 
 log:
-	docker compose logs $(service)
+	docker compose --file $(DOCKER_COMPOSE_FILE) logs $(service)
 
 # Compound targets:
 .PHONY: deploy refresh
@@ -207,7 +209,7 @@ refresh:
 .PHONY: bundle-clean
 
 bundle-clean:
-	@sudo rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
+	@rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 
 # Pulsar targets:
 .PHONY: pulsar pulsar-admin pulsar-create-token pulsar-provision pulsar-reset
@@ -224,7 +226,7 @@ pulsar-create-token:
 pulsar-provision:
 	@echo "${COLOR_SESSION}Starting the provisioning.${COLOR_RESET}";
 	@echo "${COLOR_VAL}Waiting for Pulsar to be ready...${COLOR_RESET}";
-	@until docker compose logs $(SERVICE_PULSAR) 2>/dev/null | grep -q "messaging service is ready"; do sleep 3; done
+	@until docker compose --file $(DOCKER_COMPOSE_FILE) logs $(SERVICE_PULSAR) 2>/dev/null | grep -q "messaging service is ready"; do sleep 3; done
 	@for value in $(subst ",,$(TENANTS)); do \
 		echo "${COLOR_ITEM}Creating the tenant $$value...${COLOR_RESET}"; \
 		$(CMAKE) pulsar-admin cmd="tenants create $$value" || true; \
@@ -257,7 +259,7 @@ console:
 	$(CMAKE) symfony cmd="console $(cmd)"
 
 dependency:
-	@sudo rm --force --recursive --verbose vendor/
+	@rm --force --recursive --verbose vendor/
 	$(CMAKE) composer cmd="install --no-interaction -vvv"
 
 cache:
@@ -291,8 +293,9 @@ security:
 	$(CMAKE) symfony cmd="local:check:security"
 	@docker container run --rm --interactive -v $(CURDIR):/app --workdir=/app aquasec/trivy:latest fs /app
 
-check: requirements lint security
-
 test: XDEBUG_MODE = debug,coverage
 test:
 	$(CMAKE) run XDEBUG_MODE=$(XDEBUG_MODE) cmd="bin/phpunit $(target) $(if $(suite),--testsuite=$(suite),) $(if $(filter),--filter='$(filter)',) $(opt)"
+
+check: requirements lint security test
+
