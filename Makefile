@@ -98,7 +98,7 @@ help:
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}subject=${COLOR_VAL}VAL${COLOR_RESET}     (mandatory) Subject for the token'
 	@echo ''
-	@echo '  ${COLOR_ITEM}pulsar-provision${COLOR_RESET}       Wait for Pulsar to be ready and create the tenants and namespaces set in TENANTS and NAMESPACES'
+	@echo '  ${COLOR_ITEM}pulsar-provision${COLOR_RESET}       Wait for Pulsar to be ready, create the tenants and namespaces set in TENANTS and NAMESPACES, and enable deduplication on the namespaces set in DEDUPLICATION_NAMESPACES'
 	@echo ''
 	@echo '  ${COLOR_ITEM}pulsar-reset${COLOR_RESET}           Remove the Pulsar data volume, restart the containers and provision Pulsar again'
 	@echo ''
@@ -234,6 +234,10 @@ pulsar-provision:
 	@for value in $(subst ",,$(NAMESPACES)); do \
 		echo "${COLOR_ITEM}Creating the namespace $$value...${COLOR_RESET}"; \
 		$(CMAKE) pulsar-admin cmd="namespaces create $$value" || true; \
+	done;
+	@for value in $(subst ",,$(DEDUPLICATION_NAMESPACES)); do \
+		echo "${COLOR_ITEM}Enabling deduplication on the namespace $$value...${COLOR_RESET}"; \
+		$(CMAKE) pulsar-admin cmd="namespaces set-deduplication $$value --enable"; \
 	done;
 	@echo "${COLOR_SESSION}Provisioning finished.${COLOR_RESET}"; \
 
