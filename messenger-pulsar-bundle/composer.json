@@ -18,7 +18,7 @@
         "ext-bcmath: protobuf-php/protobuf (used by ikilobyte/pulsar-client-php) needs bcmath or gmp to encode negative integers in Pulsar's protobuf commands; without either it falls back to InvalidNegativeEncoder and throws"
     ],
     "require": {
-        "php": ">=8.1",
+        "php": ">=8.2.35",
         "ext-bcmath": "*",
         "ext-zlib": "*",
         "ikilobyte/pulsar-client-php": "^1.4",
