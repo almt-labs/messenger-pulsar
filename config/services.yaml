@@ -36,3 +36,9 @@ services:
             $retryStrategyLocator: "@messenger.retry_strategy_locator"
         tags:
             - { name: monolog.logger, channel: messenger }
+
+when@test:
+    services:
+        # handler of the message the functional tests use to make the worker fail
+        App\Tests\Functional\SymfonyMessenger\Fixture\FailingMessageHandler:
+            autoconfigure: true

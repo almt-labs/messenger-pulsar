@@ -9,10 +9,7 @@ use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
 use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
-use Pulsar\Authentication\Jwt;
-use Pulsar\MessageOptions;
 use Pulsar\Producer;
-use Pulsar\ProducerOptions;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -21,7 +18,7 @@ use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Serialization\Serializer;
 
 /**
- * Publishes with the client library's own producer and receives with `PulsarReceiver`.
+ * Publishes with the raw client (`PulsarTestClient`) and receives with `PulsarReceiver`.
  *
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  * @phpstan-import-type PulsarConsumerConfig from PulsarTransportFactory
@@ -35,7 +32,8 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
     {
         parent::setUp();
 
-        $this->pulsarProducer = $this->createPulsarProducer();
+        // creates the subscription with the producer, so messages sent before the first receive are kept
+        $this->pulsarProducer = $this->pulsarClient->createProducer($this->topic, self::SUBSCRIPTION);
     }
 
     public function testGetReturnsTheDecodedEnvelope(): void
@@ -362,7 +360,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         /** @var PulsarConfig $options */
         $options = [
             'topic' => $this->topic,
-            'connection' => self::getConnectionConfig(),
+            'connection' => $this->getConnectionConfig(),
             'consumer' => [
                 'subscription' => [
                     'name' => self::SUBSCRIPTION,
@@ -374,38 +372,22 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         ];
 
         return new PulsarReceiver(
-            new ConsumerFactory(self::getDsn(), $options),
+            new ConsumerFactory($this->getDsn(), $options),
             new NullLogger(),
             Serializer::create(),
         );
     }
 
-    private function createPulsarProducer(): Producer
-    {
-        $producerOptions = new ProducerOptions();
-        $producerOptions->setAuthentication(new Jwt(self::getToken()));
-        $producerOptions->setTopic($this->topic);
-        // creates the subscription with the producer, so messages sent before the first receive are kept
-        $producerOptions->setInitialSubscriptionName(self::SUBSCRIPTION);
-
-        $producer = new Producer(self::getDsn(), $producerOptions);
-        $producer->connect();
-
-        return $producer;
-    }
-
     /**
-     * Publishes the message the way `PulsarSender` does: the encoded body as the payload and the encoded headers
-     * as the message properties.
+     * Publishes with the raw client, encoded by the same serializer `PulsarReceiver` decodes with.
      */
     private function publish(SendPasswordResetEmail $sendPasswordResetEmail): string
     {
-        /** @var array{body: string, headers: array<string, string>} $encodedEnvelope */
-        $encodedEnvelope = Serializer::create()->encode(new Envelope($sendPasswordResetEmail));
-
-        return $this->pulsarProducer->send($encodedEnvelope['body'], [
-            MessageOptions::PROPERTIES => $encodedEnvelope['headers'],
-        ]);
+        return $this->pulsarClient->publish(
+            $this->pulsarProducer,
+            new Envelope($sendPasswordResetEmail),
+            Serializer::create(),
+        );
     }
 
     private function receive(PulsarReceiver $receiver): Envelope

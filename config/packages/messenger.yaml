@@ -49,3 +49,40 @@ framework:
 
         routing:
             'App\Message\SendPasswordResetEmail': send_password_reset_email_producer
+
+# Every topic is in the `almt-labs/test` namespace and ends with MESSENGER_TEST_RUN_ID, which each functional test sets
+# to a random value before booting the kernel, so every test starts on empty topics (retry topics included).
+# A key under `options` replaces the whole key of the base config, so `producer` and `consumer` are repeated in full.
+when@test:
+    parameters:
+        messenger_test.send_password_reset_email_topic:
+            "persistent://almt-labs/test/messenger-send-password-reset-email-%env(MESSENGER_TEST_RUN_ID)%"
+
+    framework:
+        messenger:
+            transports:
+                failed:
+                    options:
+                        topic: "persistent://almt-labs/test/messenger-failed-%env(MESSENGER_TEST_RUN_ID)%"
+
+                consumer:
+                    retry_strategy:
+                        # keeps the retry tests short
+                        max_retries: 1
+                        delay: 1000
+                    options:
+                        consumer:
+                            name: "messenger-pulsar"
+                            topic: "%messenger_test.send_password_reset_email_topic%"
+                            subscription:
+                                name: "messenger-pulsar"
+                                # Pulsar applies delayed delivery (used by the retries) only on Shared subscriptions
+                                type: "Shared"
+                                # a message dispatched before the worker subscribes is still received
+                                initial_position: "Earliest"
+
+                send_password_reset_email_producer:
+                    options:
+                        producer:
+                            name: "messenger-pulsar"
+                            topic: "%messenger_test.send_password_reset_email_topic%"

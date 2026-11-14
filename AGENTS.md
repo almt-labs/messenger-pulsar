@@ -12,11 +12,52 @@ A Symfony Messenger transport for Apache Pulsar, packaged as a Symfony bundle (`
 - `MessengerPulsarBundle` is an empty `AbstractBundle`. For now the host app wires the transport in `config/services.yaml`: it registers `PulsarTransportFactory` (tags `messenger.transport_factory` and `monolog.logger`, channel `pulsar`) and `SendFailedMessageForRetryListenerDecorator` (which decorates `messenger.retry.send_failed_message_for_retry_listener`). This wiring should move into the bundle (`loadExtension()`/`configure()` or a services file) before the bundle can be used on its own.
 - `config/packages/messenger.yaml` defines Pulsar transports for the demo: a `failed` transport (`retry_topic: same`), a consumer-only `consumer` transport and a producer-only `send_password_reset_email_producer` transport.
 - `phpstan.dist.neon` exists (level 10, `phpVersion: 80200`). It analyses `bin/`, `src/`, `tests/` and `messenger-pulsar-bundle/src/`.
-- Tests live only in the root `tests/` (namespace `App\Tests\`); the bundle has no `tests/` of its own. `tests/Unit/` mirrors the bundle's `src/` path (e.g. `tests/Unit/Transport/Connection/Producer/ProducerConnectionTest.php`, namespace `App\Tests\Unit\Transport\Connection\Producer`). `phpunit.dist.xml` defines the `unit` and `integration` suites and counts `messenger-pulsar-bundle/src` in coverage. The `integration` suite (`tests/Integration/`) needs the Pulsar broker of the Docker stack and a provisioned `almt-labs/test` namespace (`make pulsar-provision` creates it with deduplication enabled). `tests/Integration/Transport/PulsarSenderTest.php` and `PulsarReceiverTest.php` each test one class against the broker: the other side of each test doesn't go through the other half of the transport (the sender test reads with the bundle's forked `Consumer` directly, the receiver test publishes with the client library's own `Pulsar\Producer`). Their base class `PulsarIntegrationTestCase` gives each test its own topic, reads the DSN and token from `MESSENGER_TRANSPORT_DSN`/`MESSENGER_TOKEN` in `.env.test`, and has the raw clients and the polling helpers. `PulsarTransport` is only a facade; a later Symfony Messenger test (worker, retry listener decorator, `failed` transport) is meant to cover it. Run the suite with `make test suite=integration`.
+- Tests live only in the root `tests/` (namespace `App\Tests\`); the bundle has no `tests/` of its own. See **Test strategy** below.
+
+## Test strategy
+
+`phpunit.dist.xml` defines the `unit`, `integration` and `functional` suites and counts `messenger-pulsar-bundle/src` in coverage. `tests/Unit/` mirrors the bundle's `src/` path (e.g. `tests/Unit/Transport/Connection/Producer/ProducerConnectionTest.php`, namespace `App\Tests\Unit\Transport\Connection\Producer`). The `integration` (`tests/Integration/`) and `functional` (`tests/Functional/`) suites both need the Pulsar broker of the Docker stack and a provisioned `almt-labs/test` namespace (`make pulsar-provision` creates it with deduplication enabled). Run them with `make test suite=integration` and `make test suite=functional`.
+
+### What each suite answers
+
+- **Unit**: does one class behave correctly? The Pulsar client is mocked.
+- **Integration**: do `PulsarSender` and `PulsarReceiver` work against a real broker, independently of the host app's config? The tests build them directly from the factories and option arrays, so `messenger.yaml` and the container can't interfere. Most transport behaviour (ack, reject, retry topics, delays, keys, deduplication, `find()`/`all()`/`getMessageCount()`) belongs here.
+- **Functional**: can a Symfony app use the transport through Messenger? The tests start where a user does, at the message bus (`dispatch()`) and the worker (`messenger:consume`), with the host app's kernel. They prove that Messenger recognizes the transport through `PulsarTransportFactory` and the DSN, and that `messenger.yaml` (routing, serializer, transport options, `retry_strategy`, failure transport) drives the behaviour. Keep this suite small: it proves the wiring and the config, not every transport detail. The host app's `config/services.yaml` still does the wiring; once it moves into the bundle, these tests are what show that the bundle registers everything by itself.
+
+### The other side of a test uses the raw Pulsar client
+
+Each test drives **one** side through the code under test and does the **other** side with the raw Pulsar client, never with the other half of the transport. If both sides went through the bundle, a bug in the sender and a matching bug in the receiver (for example a header both drop) would hide each other; the raw client sees the broker the way another application would. This applies to both suites:
+
+| Test | Side under test | Other side (raw client) |
+|---|---|---|
+| `Integration/Transport/PulsarSenderTest` | `PulsarSender::send()` | reads the topic |
+| `Integration/Transport/PulsarReceiverTest` | `PulsarReceiver` | publishes |
+| `Functional/SymfonyMessenger/MessageBusTest` | bus `dispatch()` | reads the topic |
+| `Functional/SymfonyMessenger/ConsumeMessagesCommandTest` | `messenger:consume` | publishes, and reads the `failed` topic |
+
+- The raw client is `tests/Support/PulsarTestClient`: it creates producers (`Pulsar\Producer`) and consumers (the bundle's forked `Consumer`, used directly, not through `PulsarReceiver`), publishes an envelope the way `PulsarSender` does (`publish()`: the serializer's `body` as payload, its `headers` as properties), polls (`receive()`, `receiveAll()`; assert `[] === receiveAll()` for "no message"), and closes every client it created. Both base classes, `tests/Integration/Transport/PulsarIntegrationTestCase` (a `TestCase`) and `tests/Functional/SymfonyMessenger/MessengerFunctionalTestCase` (a `KernelTestCase`), create one as `$this->pulsarClient` and close it in `tearDown()`. It is a separate class and not a shared base class because the two bases need different parents.
+- A test of a receiving side publishes what the serializer that side decodes with `encode()`s (`Serializer::create()` in the integration tests, `messenger.transport.symfony_serializer` in the functional tests).
+- The raw client only reads: it doesn't ack what it receives, unless the ack is part of the scenario. Every topic belongs to one test, so an unacknowledged message is never delivered to another test, and an ack would only add a broker call unrelated to what the test checks.
+- When a raw consumer must get messages sent before it first receives, create the subscription first: subscribe before the other side runs, or create the producer with an initial subscription.
+- Exception: retries and the failure transport go through the bundle when they are the behaviour under test (`ConsumeMessagesCommandTest` lets the worker retry and send to `failed`, then checks the `failed` topic with the raw client).
+
+### Integration tests
+
+`PulsarIntegrationTestCase` gives each test its own topic (`almt-labs/test/integration-<random>`), reads the DSN and token from `MESSENGER_TRANSPORT_DSN`/`MESSENGER_TOKEN` in `.env.test` (through `PulsarTestClient::fromEnv()`), and has the shared timeouts and `assertDelayed()`.
+
+### Functional tests
+
+- **Every test starts on empty topics.** Every topic in the `when@test` section of `config/packages/messenger.yaml` (the producer and consumer topic, through the `messenger_test.send_password_reset_email_topic` parameter, and the `failed` topic) ends with `%env(MESSENGER_TEST_RUN_ID)%`. `MessengerFunctionalTestCase` sets that env var to a random value before booting the kernel, so a test never sees messages left by an earlier test or run, retry topics included (`.env.test` has a default only for commands run by hand). Keep any new test topic on this pattern rather than a fixed name: delayed retries of earlier runs can't be drained. The base class exposes the topics (`getTopic()`, `getFailedTopic()`) and the configured serializer (`getSerializer()`).
+- A key under a transport's `options` in `when@test` replaces the whole key of the base config, so `producer`/`consumer` are repeated in full there.
+- `phpunit.dist.xml` forces `APP_ENV=test` as an `<env>` too, because Compose passes `APP_ENV=dev` into the container and `KernelTestCase` reads `$_ENV` first.
+- `MessageBusTest` dispatches through the host app's bus, with the three stamps the sender supports (`MessageKeyStamp`, `MessageSequenceIdStamp`, `DelayStamp`), and reads the message back with the raw client. It only shows that the stamps pass through Messenger without breaking the send; what each stamp does is tested in `PulsarSenderTest`.
+- `ConsumeMessagesCommandTest` publishes with the raw client and runs `messenger:consume consumer` in-process with `CommandTester`, recording the worker's events. It covers the ack (by booting a new kernel and checking nothing is redelivered), the retry on the derived retry topic through `SendFailedMessageForRetryListenerDecorator`, and the `failed` transport. In the test env the `consumer` transport retries once after 1 second, and the test-only `Fixture/FailingMessage` (handled by `FailingMessageHandler`, registered in the `when@test` section of `config/services.yaml`) fails a given number of times.
+- Before booting a new kernel inside a test, drop every recorded envelope and call `gc_collect_cycles()` (`rebootKernel()`): the worker's `AckStamp` closure keeps the `Worker` and its transports alive, so the old consumer would stay connected and keep the unacknowledged messages.
+- Not covered yet: `retry_topic: same` through Messenger (retries going back to the original topic).
 
 ## Commands
 
-Everything runs through Docker via the `Makefile`. `compose.yaml` has three services:
+Everything runs through Docker via the `Makefile`. `docker/development/compose.yml` has three services:
 
 - `app`, built from the `app_dev` stage of `Dockerfile` (PHP 8.2 CLI + Symfony CLI, with the Xdebug and zstd extensions; runs as `www-data` remapped to the host UID/GID) with the repo root mounted at `/app`. It depends on `pulsar`, so any `make run` also starts Pulsar.
 - `pulsar`, a standalone Apache Pulsar (`PULSAR_VERSION` in `.env`) with JWT token authentication, on `127.0.0.1:6650`. Its data is in the `pulsar_data` volume.
@@ -34,7 +75,7 @@ The Makefile loads `.env`, `.env.dev` and `.env.local`, so `APP_ENV`/`APP_DEBUG`
 - `make cs-fixer` only checks (`php-cs-fixer check`) and takes `cmd=`, not `opt=`: `make cs-fixer cmd="check --diff path/to/File.php"` checks one file. `make cs-fixer-fix opt="..."` fixes files. Both run on the whole project unless you give a path; to check or fix only the files you changed, pass their paths.
 - `make lint` (cs-fixer check + stan), `make requirements` (Composer platform and Symfony requirements), `make security` (Composer audit, Symfony security check and a Trivy filesystem scan), `make check` (requirements + lint + security)
 - Xdebug 3 is installed in the image (`docker/php/conf.d/xdebug.ini`). `XDEBUG_MODE` is read as an env var when PHP starts, and it flows from the Makefile's env files through Compose into the container. `.env.dev` sets `debug`, and the `test` target overrides it with `debug,coverage`. `.env.test` has no effect on it. To override it for one command, pass it as a make variable (`make test XDEBUG_MODE=off`), since a shell env var loses to the values in the env files. To change your own default, set it in `.env.local`. It connects to `host.docker.internal:9003` and starts with every request. `.vscode/launch.json` maps `/app` to the workspace; for PhpStorm, the server name is `messenger-pulsar`.
-- `make test target=path/to/Test.php suite=unit|integration filter='regex' opt="..."` runs `bin/phpunit`; `filter` is wrapped in single quotes, so regex characters like `|` are safe (it cannot itself contain a single quote)
+- `make test target=path/to/Test.php suite=unit|integration|functional filter='regex' opt="..."` runs `bin/phpunit`; `filter` is wrapped in single quotes, so regex characters like `|` are safe (it cannot itself contain a single quote)
 
 ## Code style
 

@@ -11,11 +11,8 @@ use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
-use Pulsar\Authentication\Jwt;
-use Pulsar\ConsumerOptions;
 use Pulsar\Exception\MessageNotFound;
 use Pulsar\Message;
-use Pulsar\Proto\CommandSubscribe\InitialPosition;
 use Pulsar\SubscriptionType;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
@@ -24,8 +21,8 @@ use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Serialization\Serializer;
 
 /**
- * Sends with `PulsarSender` and checks what reached the broker with the bundle's `Consumer`, used directly
- * and not through `PulsarReceiver`.
+ * Sends with `PulsarSender` and checks what reached the broker with the raw client (`PulsarTestClient`), not through
+ * `PulsarReceiver`.
  *
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  */
@@ -55,7 +52,7 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         $envelope = new Envelope($sendPasswordResetEmail);
 
         $sentEnvelope = $sender->send($envelope);
-        $pulsarMessage = $this->receivePulsarMessage();
+        $pulsarMessage = $this->pulsarClient->receive($this->pulsarConsumer);
 
         /** @var array{body: string, headers: array<string, string>} $encodedEnvelope */
         $encodedEnvelope = Serializer::create()->encode($envelope);
@@ -95,8 +92,8 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
             $sentEnvelope = $sender->send(new Envelope($sendPasswordResetEmail, [new MessageKeyStamp('user-1')]));
             $sentMessageIds[] = $sentEnvelope->last(TransportMessageIdStamp::class)?->getId();
         }
-        $firstPulsarMessages = $this->receiveAllPulsarMessages($firstPulsarConsumer);
-        $secondPulsarMessages = $this->receiveAllPulsarMessages($secondPulsarConsumer);
+        $firstPulsarMessages = $this->pulsarClient->receiveAll($firstPulsarConsumer);
+        $secondPulsarMessages = $this->pulsarClient->receiveAll($secondPulsarConsumer);
 
         $pulsarMessages = [...$firstPulsarMessages, ...$secondPulsarMessages];
         $receivedMessageIds = array_map(
@@ -134,14 +131,14 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         } catch (TransportException) {
         }
 
-        $pulsarMessage = $this->receivePulsarMessage();
+        $pulsarMessage = $this->pulsarClient->receive($this->pulsarConsumer);
 
         $sentMessageId = $sentEnvelope->last(TransportMessageIdStamp::class)?->getId();
 
         self::assertNotNull($sentMessageId);
 
         self::assertSame($sentMessageId, $pulsarMessage->getMessageId());
-        $this->assertNoPulsarMessage();
+        self::assertSame([], $this->pulsarClient->receiveAll($this->pulsarConsumer));
     }
 
     public function testDelayStampDelaysTheDelivery(): void
@@ -157,8 +154,8 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
             new SendPasswordResetEmail('user@example.com')
         ));
 
-        $firstPulsarMessage = $this->receivePulsarMessage();
-        $secondPulsarMessage = $this->receivePulsarMessage();
+        $firstPulsarMessage = $this->pulsarClient->receive($this->pulsarConsumer);
+        $secondPulsarMessage = $this->pulsarClient->receive($this->pulsarConsumer);
         $elapsedSeconds = microtime(true) - $sentAt;
 
         $delayedSentMessageId = $delayedSentEnvelope->last(TransportMessageIdStamp::class)?->getId();
@@ -192,7 +189,7 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         /** @var PulsarConfig $options */
         $options = [
             'topic' => $this->topic,
-            'connection' => self::getConnectionConfig(),
+            'connection' => $this->getConnectionConfig(),
             'producer' => [
                 // creates the subscription with the producer, so messages sent before the first receive are kept
                 'initial_subscription_name' => self::SUBSCRIPTION,
@@ -200,7 +197,7 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         ];
 
         return new PulsarSender(
-            new ProducerFactory($dsn ?? self::getDsn(), $options),
+            new ProducerFactory($dsn ?? $this->getDsn(), $options),
             new NullLogger(),
             Serializer::create(),
         );
@@ -210,32 +207,7 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         int $subscriptionType = SubscriptionType::Shared,
         string $subscription = self::SUBSCRIPTION,
     ): Consumer {
-        $consumerOptions = new ConsumerOptions();
-        $consumerOptions->setAuthentication(new Jwt(self::getToken()));
-        $consumerOptions->setTopic($this->topic);
-        $consumerOptions->setSubscription($subscription);
-        $consumerOptions->setSubscriptionType($subscriptionType);
-        $consumerOptions->setSubscriptionInitialPosition(InitialPosition::Earliest());
-
-        $consumer = new Consumer(self::getDsn(), $consumerOptions);
-        $consumer->connect();
-
-        return $consumer;
-    }
-
-    private function receivePulsarMessage(): Message
-    {
-        $deadline = microtime(true) + self::RECEIVE_TIMEOUT_SECONDS;
-
-        do {
-            try {
-                return $this->pulsarConsumer->receive(false);
-            } catch (MessageNotFound) {
-                // no message yet, or a frame that isn't a message (for example a pong), so try again
-            }
-        } while (microtime(true) < $deadline);
-
-        $this->failReceiveTimeout();
+        return $this->pulsarClient->createConsumer($this->topic, $subscription, $subscriptionType);
     }
 
     /**
@@ -249,44 +221,5 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         } catch (MessageNotFound) {
             // nothing was sent yet
         }
-    }
-
-    /**
-     * Receives until no message comes for 3 seconds.
-     *
-     * @return list<Message>
-     */
-    private function receiveAllPulsarMessages(Consumer $consumer): array
-    {
-        $messages = [];
-        $deadline = microtime(true) + 3;
-
-        do {
-            try {
-                $messages[] = $consumer->receive(false);
-                $deadline = microtime(true) + 3;
-            } catch (MessageNotFound) {
-                // no message, or a frame that isn't a message, so keep waiting until the deadline
-            }
-        } while (microtime(true) < $deadline);
-
-        return $messages;
-    }
-
-    private function assertNoPulsarMessage(int $seconds = 3): void
-    {
-        $deadline = microtime(true) + $seconds;
-
-        do {
-            try {
-                $message = $this->pulsarConsumer->receive(false);
-
-                self::fail(sprintf('Unexpected message "%s" received.', $message->getMessageId()));
-            } catch (MessageNotFound) {
-                // no message, or a frame that isn't a message, so keep waiting until the deadline
-            }
-        } while (microtime(true) < $deadline);
-
-        $this->addToAssertionCount(1);
     }
 }

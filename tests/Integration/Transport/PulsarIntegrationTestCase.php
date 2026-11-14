@@ -2,6 +2,7 @@
 
 namespace App\Tests\Integration\Transport;
 
+use App\Tests\Support\PulsarTestClient;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -9,43 +10,50 @@ use PHPUnit\Framework\TestCase;
  * that `make pulsar-provision` creates with deduplication enabled.
  * Each test uses its own topic, so tests don't see each other's messages.
  *
- * The other side of each test doesn't go through the other half of the transport: the sender test reads with the
- * bundle's `Consumer` directly, and the receiver test publishes with the client library's own `Producer`.
+ * The other side of each test doesn't go through the other half of the transport but through `$pulsarClient`, the raw
+ * client: the sender test reads with it, and the receiver test publishes with it.
  */
 abstract class PulsarIntegrationTestCase extends TestCase
 {
     protected const SUBSCRIPTION = 'integration-test';
 
-    // the consumer waits up to 3 seconds for each receive, so this allows a few attempts
-    protected const RECEIVE_TIMEOUT_SECONDS = 15;
+    protected const RECEIVE_TIMEOUT_SECONDS = PulsarTestClient::RECEIVE_TIMEOUT_SECONDS;
 
     protected const DELAY_SECONDS = 5;
 
     protected string $topic;
 
+    protected PulsarTestClient $pulsarClient;
+
     protected function setUp(): void
     {
+        $this->pulsarClient = PulsarTestClient::fromEnv();
         $this->topic = sprintf('persistent://almt-labs/test/integration-%s', bin2hex(random_bytes(8)));
+    }
+
+    protected function tearDown(): void
+    {
+        // not set when setUp() skipped the test
+        if (isset($this->pulsarClient)) {
+            $this->pulsarClient->close();
+        }
+
+        parent::tearDown();
     }
 
     /**
      * @return array{jwt_token: string}
      */
-    protected static function getConnectionConfig(): array
+    protected function getConnectionConfig(): array
     {
         return [
-            'jwt_token' => self::getToken(),
+            'jwt_token' => $this->pulsarClient->getToken(),
         ];
     }
 
-    protected static function getDsn(): string
+    protected function getDsn(): string
     {
-        return self::getEnv('MESSENGER_TRANSPORT_DSN');
-    }
-
-    protected static function getToken(): string
-    {
-        return self::getEnv('MESSENGER_TOKEN');
+        return $this->pulsarClient->getDsn();
     }
 
     protected function failReceiveTimeout(): never
@@ -63,16 +71,5 @@ abstract class PulsarIntegrationTestCase extends TestCase
         self::assertGreaterThanOrEqual(self::DELAY_SECONDS - 1, $elapsedSeconds);
         // the broker checks delayed messages every second and a receive waits up to 3 seconds
         self::assertLessThan(self::DELAY_SECONDS + 4, $elapsedSeconds);
-    }
-
-    private static function getEnv(string $name): string
-    {
-        $value = $_SERVER[$name] ?? $_ENV[$name] ?? null;
-
-        if (!is_string($value) || '' === $value) {
-            self::markTestSkipped(sprintf('The "%s" env var is required by the integration tests.', $name));
-        }
-
-        return $value;
     }
 }

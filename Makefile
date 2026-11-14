@@ -151,7 +151,7 @@ help:
 	@echo '  ${COLOR_ITEM}test${COLOR_RESET}                   Run the test command'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}target=${COLOR_VAL}VAL${COLOR_RESET}  The folder or file to be tested (optional) ${COLOR_DEFAULT_VAL}[default: all test suites]${COLOR_RESET}'
-	@echo '                             ${COLOR_ITEM}suite=${COLOR_VAL}VAL${COLOR_RESET}   The test suite to be executed (values: unit, integration) (optional)'
+	@echo '                             ${COLOR_ITEM}suite=${COLOR_VAL}VAL${COLOR_RESET}   The test suite to be executed (values: unit, integration, functional) (optional)'
 	@echo '                             ${COLOR_ITEM}filter=${COLOR_VAL}VAL${COLOR_RESET}  The regex of the tests to be executed, quoted for the shell (optional)'
 	@echo '                             ${COLOR_ITEM}opt=${COLOR_VAL}VAL${COLOR_RESET}     (values: any phpunit options) (optional)'
 	@echo ''
