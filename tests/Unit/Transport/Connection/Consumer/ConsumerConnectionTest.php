@@ -9,10 +9,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Pulsar\Exception\IOException;
 use Pulsar\Exception\MessageNotFound;
 use Pulsar\Exception\OptionsException;
-use Pulsar\Exception\RuntimeException;
 
 /**
  * Only what the broker can't produce on demand, or pure logic. Receiving, acknowledging, listing and retrying are
@@ -30,21 +28,6 @@ final class ConsumerConnectionTest extends TestCase
         $this->consumer = $this->createMock(Consumer::class);
 
         $this->connection = new ConsumerConnection(new NullLogger(), $this->consumer);
-    }
-
-    public function testSendToRetryWrapsTheConsumerException(): void
-    {
-        $previous = new IOException('Broken pipe');
-
-        $this->consumer->method('sendToRetry')->willThrowException($previous);
-
-        try {
-            $this->connection->sendToRetry('persistent://public/default/a-sub-retry', 'payload');
-            self::fail('A RuntimeException was expected.');
-        } catch (RuntimeException $ex) {
-            self::assertSame('An error occurred while sending the message.', $ex->getMessage());
-            self::assertSame($previous, $ex->getPrevious());
-        }
     }
 
     /**

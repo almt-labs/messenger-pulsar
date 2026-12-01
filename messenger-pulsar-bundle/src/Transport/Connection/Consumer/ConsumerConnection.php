@@ -4,6 +4,7 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
 use Psr\Log\LoggerInterface;
+use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\MessageNotFound;
 use Pulsar\Exception\OptionsException;
@@ -36,6 +37,9 @@ final class ConsumerConnection
         } catch (\Throwable) {
             // socket already closed by the broker; nothing to do
         }
+
+        // cached messages belong to the old consumer; after a reconnect the broker redelivers them
+        $this->messages = [];
     }
 
     /**
@@ -62,7 +66,11 @@ final class ConsumerConnection
     /**
      * @param array<string, string> $properties
      *
+     * @throws ConnectException
+     * @throws IOException
+     * @throws OptionsException
      * @throws RuntimeException
+     * @throws \Exception
      */
     public function sendToRetry(
         string $retryTopic,
@@ -73,15 +81,11 @@ final class ConsumerConnection
     ): string {
         $options = MessageHelper::createOptions($properties, $delaySeconds, null, $key);
 
-        try {
-            $id = $this->consumer->sendToRetry($retryTopic, $payload, $options);
+        $id = $this->consumer->sendToRetry($retryTopic, $payload, $options);
 
-            MessageHelper::verifyId($id);
+        MessageHelper::verifyId($id);
 
-            return $id;
-        } catch (\Exception $ex) {
-            throw new RuntimeException('An error occurred while sending the message.', 0, $ex);
-        }
+        return $id;
     }
 
     /**

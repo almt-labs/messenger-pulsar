@@ -4,6 +4,9 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
 use Psr\Log\LoggerInterface;
+use Pulsar\Exception\ConnectException;
+use Pulsar\Exception\IOException;
+use Pulsar\Exception\OptionsException;
 use Pulsar\Exception\RuntimeException;
 use Pulsar\Producer;
 
@@ -35,6 +38,9 @@ class ProducerConnection
     /**
      * @param array<string, string> $properties
      *
+     * @throws ConnectException
+     * @throws IOException
+     * @throws OptionsException
      * @throws RuntimeException
      */
     public function send(
@@ -46,14 +52,10 @@ class ProducerConnection
     ): string {
         $options = MessageHelper::createOptions($properties, $delaySeconds, $sequenceId, $key);
 
-        try {
-            $id = $this->producer->send($payload, $options);
+        $id = $this->producer->send($payload, $options);
 
-            MessageHelper::verifyId($id);
+        MessageHelper::verifyId($id);
 
-            return $id;
-        } catch (\Exception $ex) {
-            throw new RuntimeException('An error occurred while sending the message.', 0, $ex);
-        }
+        return $id;
     }
 }

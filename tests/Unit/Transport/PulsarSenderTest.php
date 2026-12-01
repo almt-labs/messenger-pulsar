@@ -11,6 +11,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Pulsar\Exception\ConnectException;
+use Pulsar\Exception\IOException;
+use Pulsar\Exception\RuntimeException;
 use Pulsar\Producer;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
@@ -84,6 +86,114 @@ final class PulsarSenderTest extends TestCase
         $this->producerFactory->expects($this->never())->method('create');
 
         $this->createSender()->send(new Envelope(new \stdClass()));
+    }
+
+    public function testSendReconnectsAfterAConnectionErrorAndLogsAWarning(): void
+    {
+        $this->producer->expects($this->once())->method('send')->willThrowException(new IOException('Broken pipe'));
+        $this->producer->expects($this->once())->method('close');
+
+        $newProducer = $this->createMock(Producer::class);
+        $newProducer->method('send')->willReturn('1:2:0');
+
+        $this->producerFactory
+            ->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnOnConsecutiveCalls($this->producer, $newProducer);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with('Pulsar producer connection lost, retrying.');
+        $logger->expects($this->never())->method('alert');
+
+        $envelope = $this->createSender(logger: $logger)->send(new Envelope(new \stdClass()));
+
+        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
+    }
+
+    public function testSendRetriesAFailedFirstConnection(): void
+    {
+        $this->producer->method('send')->willReturn('1:2:0');
+
+        $calls = 0;
+        $this->producerFactory
+            ->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnCallback(function () use (&$calls): Producer {
+                if (1 === ++$calls) {
+                    throw new ConnectException('Connection refused');
+                }
+
+                return $this->producer;
+            });
+
+        $envelope = $this->createSender()->send(new Envelope(new \stdClass()));
+
+        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
+    }
+
+    /**
+     * Sleeps about 1.5 seconds: the second and third retries wait before reconnecting.
+     */
+    public function testSendGivesUpAfterThreeRetries(): void
+    {
+        $previous = new IOException('Broken pipe');
+        $this->producer->method('send')->willThrowException($previous);
+        // 3 before the retries, 1 after the last failure
+        $this->producer->expects($this->exactly(4))->method('close');
+
+        $this->producerFactory
+            ->expects($this->exactly(4))
+            ->method('create')
+            ->willReturn($this->producer);
+
+        try {
+            $this->createSender()->send(new Envelope(new \stdClass()));
+            self::fail('A TransportException was expected.');
+        } catch (TransportException $ex) {
+            self::assertSame($previous, $ex->getPrevious());
+        }
+    }
+
+    public function testSendClosesTheConnectionAfterOtherErrorsWithoutRetrying(): void
+    {
+        $this->producer->method('send')->willReturn('invalid');
+        $this->producer->expects($this->once())->method('close');
+
+        $this->producerFactory
+            ->expects($this->once())
+            ->method('create')
+            ->willReturn($this->producer);
+
+        $this->expectException(TransportException::class);
+
+        $this->createSender()->send(new Envelope(new \stdClass()));
+    }
+
+    public function testSendCreatesANewConnectionAfterAFailedSend(): void
+    {
+        $this->producer
+            ->method('send')
+            ->willThrowException(new RuntimeException('not connect to pulsar server'));
+
+        $newProducer = $this->createMock(Producer::class);
+        $newProducer->method('send')->willReturn('1:2:0');
+
+        $this->producerFactory
+            ->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnOnConsecutiveCalls($this->producer, $newProducer);
+
+        $sender = $this->createSender();
+
+        try {
+            $sender->send(new Envelope(new \stdClass()));
+            self::fail('A TransportException was expected.');
+        } catch (TransportException) {
+        }
+
+        $envelope = $sender->send(new Envelope(new \stdClass()));
+
+        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
     }
 
     /**

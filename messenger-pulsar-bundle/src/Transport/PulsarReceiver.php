@@ -35,9 +35,13 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     ) {
     }
 
+    /**
+     * Closes the current connection, if any, so the next method call creates a new one.
+     */
     public function close()
     {
         $this->consumerConnection?->close();
+        $this->consumerConnection = null;
     }
 
     /**
@@ -89,6 +93,9 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 
             return [$envelope];
         } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            // the client may be left in a broken state (e.g. no handshake); the next call creates a new connection
+            $this->close();
+
             $this->logger->error(
                 'Failed to receive message.',
                 [
@@ -126,6 +133,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
                 'payload' => $messagePayload,
             ]);
         } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             $this->logger->error(
                 'Failed to acknowledge message.',
                 [
@@ -167,6 +176,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
                 'payload' => $messagePayload,
             ]);
         } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             $this->logger->error(
                 'Failed to reject message.',
                 [
@@ -244,6 +255,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 
             return $envelope->with(new TransportMessageIdStamp($retryMessageId));
         } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             $this->logger->error(
                 'Failed to send message to retry.',
                 [
@@ -282,6 +295,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
                 yield $this->createEnvelope($message);
             }
         } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
     }
@@ -305,6 +320,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 
             return $this->createEnvelope($message);
         } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
     }
@@ -321,6 +338,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         try {
             return $this->getConsumerConnection()->getMessageCount();
         } catch (ConnectException|IOException|MessageNotFound|OptionsException|RuntimeException  $exception) {
+            $this->close();
+
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
     }
@@ -368,6 +387,8 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
                     'id' => $message->getMessageId(),
                 ]);
             } catch (ConnectException|IOException|OptionsException|RuntimeException $ackException) {
+                $this->close();
+
                 $this->logger->error('Failed to reject undecodable message.', [
                     'id' => $message->getMessageId(),
                 ]);

@@ -15,6 +15,7 @@ use Psr\Log\NullLogger;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\OptionsException;
+use Pulsar\Exception\RuntimeException;
 use Pulsar\Message;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
@@ -88,6 +89,43 @@ final class PulsarReceiverTest extends TestCase
         $this->expectExceptionMessage('No consumer configured for Pulsar transport.');
 
         $this->createReceiver()->get();
+    }
+
+    public function testGetCreatesANewConnectionAfterAFailedReceive(): void
+    {
+        $this->consumer->method('receive')->willThrowException(new IOException('Reconnection Fail'));
+        $this->consumer->expects($this->once())->method('close');
+
+        $newConsumer = $this->createMock(Consumer::class);
+        $newConsumer->method('receive')->willReturn($this->createMessage());
+
+        $this->consumerFactory
+            ->expects($this->exactly(2))
+            ->method('create')
+            ->willReturnOnConsecutiveCalls($this->consumer, $newConsumer);
+
+        $receiver = $this->createReceiver();
+
+        try {
+            $receiver->get();
+            self::fail('A TransportException was expected.');
+        } catch (TransportException) {
+        }
+
+        $envelopes = [...$receiver->get()];
+
+        self::assertCount(1, $envelopes);
+    }
+
+    public function testAckClosesTheConnectionAfterAFailedAck(): void
+    {
+        $this->consumerFactory->method('create')->willReturn($this->consumer);
+        $this->consumer->method('ack')->willThrowException(new RuntimeException('not connect to pulsar server'));
+        $this->consumer->expects($this->once())->method('close');
+
+        $this->expectException(TransportException::class);
+
+        $this->createReceiver()->ack($this->createReceivedEnvelope($this->createMessage()));
     }
 
     public function testAckThrowsWhenTheEnvelopeHasNoPulsarReceivedStamp(): void
