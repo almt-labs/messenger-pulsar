@@ -20,6 +20,12 @@ final class PulsarTransport implements TransportInterface, ListableReceiverInter
     ) {
     }
 
+    public function close()
+    {
+        $this->sender->close();
+        $this->receiver->close();
+    }
+
     public function send(Envelope $envelope): Envelope
     {
         return $this->sender->send($envelope);

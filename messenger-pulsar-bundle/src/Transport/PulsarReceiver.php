@@ -35,6 +35,11 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     ) {
     }
 
+    public function close()
+    {
+        $this->consumerConnection?->close();
+    }
+
     /**
      * Receives some messages.
      *

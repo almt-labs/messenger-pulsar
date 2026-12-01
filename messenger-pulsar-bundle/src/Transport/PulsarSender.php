@@ -29,6 +29,11 @@ final class PulsarSender implements SenderInterface
     ) {
     }
 
+    public function close()
+    {
+        $this->producerConnection?->close();
+    }
+
     /**
      * Sends the given envelope.
      *

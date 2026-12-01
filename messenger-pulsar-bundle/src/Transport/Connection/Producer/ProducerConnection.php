@@ -19,7 +19,7 @@ class ProducerConnection
     ) {
     }
 
-    public function __destruct()
+    public function close()
     {
         try {
             $this->producer->close();
