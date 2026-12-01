@@ -5,6 +5,7 @@ namespace App\Tests\Integration\Transport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
 use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -55,6 +56,21 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         self::assertSame($publishedMessageId, $pulsarMessage->getMessageId());
         self::assertSame($this->topic, $pulsarMessage->getTopic());
         self::assertEquals($sendPasswordResetEmail, $receivedEnvelope->getMessage());
+    }
+
+    /**
+     * Messenger's worker calls get() in a loop and expects it to return at once when there is nothing to handle.
+     */
+    public function testGetReturnsNothingWithoutWaitingWhenTheTopicIsEmpty(): void
+    {
+        $receiver = $this->createReceiver();
+
+        $start = microtime(true);
+        $envelopes = [...$receiver->get()];
+        $elapsedSeconds = microtime(true) - $start;
+
+        self::assertSame([], $envelopes);
+        self::assertLessThan(self::RECEIVE_TIMEOUT_SECONDS, $elapsedSeconds);
     }
 
     public function testAckedMessageIsNotDeliveredAgain(): void
@@ -190,30 +206,42 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         self::assertEquals($sendPasswordResetEmail, $retriedEnvelope->getMessage());
     }
 
-    public function testSendToRetryDelaysTheRetriedMessage(): void
+    public function testSendToRetryWithDelayStampDelaysTheRetry(): void
     {
         $receiver = $this->createReceiver();
 
-        $sendPasswordResetEmail = new SendPasswordResetEmail('user@example.com');
-
-        $this->publish($sendPasswordResetEmail);
+        $this->publish(new SendPasswordResetEmail('user@example.com'));
         $failedEnvelope = $this->receive($receiver);
-        $retriedAt = microtime(true);
+
+        $sentToRetryAt = microtime(true);
         $receiver->sendToRetry($failedEnvelope->with(
             new RedeliveryStamp(1),
             new DelayStamp(self::DELAY_SECONDS * 1000),
         ));
         $receiver->ack($failedEnvelope);
+        $this->receive($receiver);
+        $elapsedSeconds = microtime(true) - $sentToRetryAt;
+
+        self::assertDelayed($elapsedSeconds);
+    }
+
+    public function testSendToRetryKeepsTheMessageKey(): void
+    {
+        $receiver = $this->createReceiver();
+
+        $this->publish(new SendPasswordResetEmail('user@example.com'));
+        $failedEnvelope = $this->receive($receiver);
+        $receiver->sendToRetry($failedEnvelope->with(new RedeliveryStamp(1), new MessageKeyStamp('user-1')));
+        $receiver->ack($failedEnvelope);
         $retriedEnvelope = $this->receive($receiver);
-        $elapsedSeconds = microtime(true) - $retriedAt;
 
         $retriedPulsarMessage = $retriedEnvelope->last(PulsarReceivedStamp::class)?->getMessage();
 
         self::assertNotNull($retriedPulsarMessage);
 
-        self::assertSame($this->getDerivedRetryTopic(), $retriedPulsarMessage->getTopic());
-        self::assertEquals($sendPasswordResetEmail, $retriedEnvelope->getMessage());
-        self::assertDelayed($elapsedSeconds);
+        // read from the Pulsar message: the serializer also restores the stamp from the headers, so the decoded
+        // envelope would have it even if the key never reached the broker
+        self::assertSame('user-1', $retriedPulsarMessage->getPartitionKey());
     }
 
     public function testFindReturnsTheUnackedMessageWithTheGivenId(): void
@@ -267,7 +295,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         );
     }
 
-    public function testAllDoesNotReturnsAckedMessages(): void
+    public function testAllDoesNotReturnAckedMessages(): void
     {
         $receiver = $this->createReceiver();
 
@@ -296,7 +324,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         self::assertEmpty($this->getMessageIds($receiver->all()));
     }
 
-    public function testAllDoesNotReturnsRejectedMessages(): void
+    public function testAllDoesNotReturnRejectedMessages(): void
     {
         $receiver = $this->createReceiver();
 

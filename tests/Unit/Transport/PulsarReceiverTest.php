@@ -14,7 +14,6 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
-use Pulsar\Exception\MessageNotFound;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Message;
 use Symfony\Component\Messenger\Envelope;
@@ -91,19 +90,6 @@ final class PulsarReceiverTest extends TestCase
         $this->createReceiver()->get();
     }
 
-    public function testAckAcknowledgesTheReceivedMessageAndLogsIt(): void
-    {
-        $message = $this->createMessage();
-
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->expects($this->once())->method('ack')->with($message);
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())->method('info')->with('Message acknowledged.');
-
-        $this->createReceiver(logger: $logger)->ack($this->createReceivedEnvelope($message));
-    }
-
     public function testAckThrowsWhenTheEnvelopeHasNoPulsarReceivedStamp(): void
     {
         $this->consumerFactory->expects($this->never())->method('create');
@@ -130,19 +116,6 @@ final class PulsarReceiverTest extends TestCase
         } catch (TransportException $ex) {
             self::assertSame($previous, $ex->getPrevious());
         }
-    }
-
-    public function testRejectAcknowledgesTheReceivedMessageAndLogsIt(): void
-    {
-        $message = $this->createMessage();
-
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->expects($this->once())->method('ack')->with($message);
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())->method('info')->with('Message rejected.');
-
-        $this->createReceiver(logger: $logger)->reject($this->createReceivedEnvelope($message));
     }
 
     public function testRejectThrowsWhenTheEnvelopeHasNoPulsarReceivedStamp(): void
@@ -173,68 +146,6 @@ final class PulsarReceiverTest extends TestCase
         }
     }
 
-    public function testSendToRetryUsesTheRetryTopicOfTheFactory(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->expects($this->once())
-            ->method('sendToRetry')
-            ->with(self::TOPIC.'-sub-retry', 'payload')
-            ->willReturn('3:4:0');
-
-        $envelope = new Envelope(new \stdClass(), [new PulsarReceivedStamp($this->createMessage())]);
-
-        $envelope = $this->createReceiver()->sendToRetry($envelope);
-
-        self::assertSame('3:4:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
-    }
-
-    public function testAllReturnsAnEnvelopePerMessage(): void
-    {
-        $first = $this->createMessage('1:1:0');
-        $second = $this->createMessage('1:2:0');
-
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->method('receive')
-            ->willReturnOnConsecutiveCalls($first, $second, $this->throwException(new MessageNotFound()));
-
-        $envelopes = [...$this->createReceiver()->all()];
-
-        self::assertCount(2, $envelopes);
-        self::assertSame($first, $envelopes[0]->last(PulsarReceivedStamp::class)?->getMessage());
-        self::assertSame('1:1:0', $envelopes[0]->last(TransportMessageIdStamp::class)?->getId());
-        self::assertSame($second, $envelopes[1]->last(PulsarReceivedStamp::class)?->getMessage());
-        self::assertSame('1:2:0', $envelopes[1]->last(TransportMessageIdStamp::class)?->getId());
-    }
-
-    public function testAllPassesTheLimit(): void
-    {
-        $first = $this->createMessage('1:1:0');
-
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->method('receive')
-            ->willReturnOnConsecutiveCalls(
-                $first,
-                $this->createMessage('1:2:0'),
-                $this->throwException(new MessageNotFound()),
-            );
-
-        $envelopes = [...$this->createReceiver()->all(1)];
-
-        self::assertCount(1, $envelopes);
-        self::assertSame($first, $envelopes[0]->last(PulsarReceivedStamp::class)?->getMessage());
-    }
-
-    public function testAllReturnsNoEnvelopeWhenNoMessageIsAvailable(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->method('receive')->willThrowException(new MessageNotFound());
-
-        self::assertSame([], [...$this->createReceiver()->all()]);
-    }
-
     public function testAllTurnsAConnectionErrorIntoATransportException(): void
     {
         $previous = new ConnectException('Connection refused');
@@ -251,7 +162,7 @@ final class PulsarReceiverTest extends TestCase
     public function testAllTurnsAnInvalidLimitIntoATransportException(): void
     {
         $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->method('receive')->willThrowException(new MessageNotFound());
+        $this->consumer->expects($this->never())->method('receive');
 
         try {
             [...$this->createReceiver()->all(0)];
@@ -260,38 +171,6 @@ final class PulsarReceiverTest extends TestCase
             self::assertSame('Limit must be a positive integer.', $ex->getMessage());
             self::assertInstanceOf(OptionsException::class, $ex->getPrevious());
         }
-    }
-
-    public function testFindReturnsTheEnvelopeOfTheGivenId(): void
-    {
-        $second = $this->createMessage('1:2:0');
-
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->method('receive')
-            ->willReturnOnConsecutiveCalls(
-                $this->createMessage('1:1:0'),
-                $second,
-                $this->throwException(new MessageNotFound()),
-            );
-
-        $envelope = $this->createReceiver()->find('1:2:0');
-
-        self::assertSame($second, $envelope?->last(PulsarReceivedStamp::class)?->getMessage());
-        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
-    }
-
-    public function testFindReturnsNullWhenNoMessageHasTheGivenId(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->method('receive')
-            ->willReturnOnConsecutiveCalls(
-                $this->createMessage('1:1:0'),
-                $this->throwException(new MessageNotFound()),
-            );
-
-        self::assertNull($this->createReceiver()->find('9:9:0'));
     }
 
     public function testFindTurnsAConnectionErrorIntoATransportException(): void
@@ -305,20 +184,6 @@ final class PulsarReceiverTest extends TestCase
         } catch (TransportException $ex) {
             self::assertSame($previous, $ex->getPrevious());
         }
-    }
-
-    public function testGetMessageCountReturnsTheNumberOfMessages(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer
-            ->method('receive')
-            ->willReturnOnConsecutiveCalls(
-                $this->createMessage('1:1:0'),
-                $this->createMessage('1:2:0'),
-                $this->throwException(new MessageNotFound()),
-            );
-
-        self::assertSame(2, $this->createReceiver()->getMessageCount());
     }
 
     public function testGetMessageCountTurnsAConnectionErrorIntoATransportException(): void

@@ -45,18 +45,7 @@ final class ConsumerConnection
      */
     public function get(): ?Message
     {
-        try {
-            $loop = false; // Only try receive the first message, do not wait for messages if the queue is empty
-            $message = $this->consumer->receive($loop);
-        } catch (MessageNotFound $exception) {
-            if (MessageNotFound::Ignore === $exception->getCode()) {
-                return null;
-            }
-
-            throw $exception;
-        }
-
-        return $message;
+        return $this->receiveOrNull();
     }
 
     /**
@@ -105,13 +94,14 @@ final class ConsumerConnection
      */
     public function all(?int $limit = null): array
     {
+        if (null !== $limit && $limit <= 0) {
+            throw new OptionsException('Limit must be a positive integer.');
+        }
+
         $allMessages = $this->findAll();
 
         if (null === $limit) {
             return $allMessages;
-        }
-        if ($limit <= 0) {
-            throw new OptionsException('Limit must be a positive integer.');
         }
 
         return array_slice($allMessages, 0, $limit);
@@ -166,21 +156,32 @@ final class ConsumerConnection
             return $this->messages;
         }
 
-        while (true) {
-            try {
-                // Do not wait the message if there is no message available
-                $loop = false;
+        while (null !== $message = $this->receiveOrNull()) {
+            $this->messages[] = $message;
+        }
 
-                $message = $this->consumer->receive($loop);
+        return $this->messages;
+    }
 
-                $this->messages[] = $message;
-            } catch (MessageNotFound $exception) {
-                if (MessageNotFound::Ignore === $exception->getCode()) {
-                    return $this->messages;
-                }
-
-                throw $exception;
+    /**
+     * Returns the next message, or null when the queue is empty. It never waits for a message, because Messenger's
+     * worker expects `get()` to return at once. The client reports an empty queue as a `MessageNotFound` with the
+     * `Ignore` code; any other code is a real error and is rethrown.
+     *
+     * @throws RuntimeException
+     * @throws IOException
+     * @throws MessageNotFound
+     */
+    private function receiveOrNull(): ?Message
+    {
+        try {
+            return $this->consumer->receive(false);
+        } catch (MessageNotFound $exception) {
+            if (MessageNotFound::Ignore === $exception->getCode()) {
+                return null;
             }
+
+            throw $exception;
         }
     }
 

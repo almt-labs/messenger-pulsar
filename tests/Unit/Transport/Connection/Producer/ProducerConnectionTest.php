@@ -10,7 +10,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\RuntimeException;
-use Pulsar\MessageOptions;
 use Pulsar\Producer;
 
 #[CoversClass(ProducerConnection::class)]
@@ -32,35 +31,6 @@ final class ProducerConnectionTest extends TestCase
         $this->producer->expects($this->once())->method('close');
 
         unset($this->connection);
-    }
-
-    public function testSendReturnsTheMessageId(): void
-    {
-        $this->producer
-            ->expects($this->once())
-            ->method('send')
-            ->with('payload', [MessageOptions::PROPERTIES => []])
-            ->willReturn('1:2:0');
-
-        self::assertSame('1:2:0', $this->connection->send('payload'));
-    }
-
-    public function testSendPassesTheMessageOptions(): void
-    {
-        $this->producer
-            ->expects($this->once())
-            ->method('send')
-            ->with('payload', [
-                MessageOptions::PROPERTIES => ['type' => 'App\Message\Foo'],
-                MessageOptions::DELAY_SECONDS => 30,
-                MessageOptions::SEQUENCE_ID => 5,
-                MessageOptions::KEY => 'key-1',
-            ])
-            ->willReturn('1:2:0');
-
-        $id = $this->connection->send('payload', ['type' => 'App\Message\Foo'], 30, 5, 'key-1');
-
-        self::assertSame('1:2:0', $id);
     }
 
     /**

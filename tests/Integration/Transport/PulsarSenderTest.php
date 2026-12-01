@@ -11,9 +11,6 @@ use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
-use Pulsar\Exception\MessageNotFound;
-use Pulsar\Message;
-use Pulsar\SubscriptionType;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -29,19 +26,13 @@ use Symfony\Component\Messenger\Transport\Serialization\Serializer;
 #[CoversClass(PulsarSender::class)]
 final class PulsarSenderTest extends PulsarIntegrationTestCase
 {
-    // enough messages that a subscription that doesn't route by key would spread them over both consumers
-    private const KEYED_MESSAGE_COUNT = 10;
-
-    // a subscription can't mix types, and the consumer created in setUp() already holds SUBSCRIPTION as Shared
-    private const KEY_SHARED_SUBSCRIPTION = 'integration-test-key-shared';
-
     private Consumer $pulsarConsumer;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->pulsarConsumer = $this->createPulsarConsumer();
+        $this->pulsarConsumer = $this->pulsarClient->createConsumer($this->topic, self::SUBSCRIPTION);
     }
 
     public function testSendPublishesTheEncodedMessage(): void
@@ -69,49 +60,23 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         );
     }
 
-    public function testMessageKeyStampSendsTheMessagesWithTheSameKeyToOneKeySharedConsumer(): void
+    public function testMessageKeyStampSetsTheKeyOfTheMessage(): void
     {
         $sender = $this->createSender();
-        $firstPulsarConsumer = $this->createPulsarConsumer(
-            SubscriptionType::Key_Shared,
-            self::KEY_SHARED_SUBSCRIPTION,
-        );
-        $secondPulsarConsumer = $this->createPulsarConsumer(
-            SubscriptionType::Key_Shared,
-            self::KEY_SHARED_SUBSCRIPTION,
-        );
-        // both consumers must be able to get messages before the send, or the broker sends all of them to the only
-        // consumer that can, whatever the subscription type
-        $this->startReceiving($firstPulsarConsumer);
-        $this->startReceiving($secondPulsarConsumer);
 
         $sendPasswordResetEmail = new SendPasswordResetEmail('user@example.com');
 
-        $sentMessageIds = [];
-        for ($i = 0; $i < self::KEYED_MESSAGE_COUNT; ++$i) {
-            $sentEnvelope = $sender->send(new Envelope($sendPasswordResetEmail, [new MessageKeyStamp('user-1')]));
-            $sentMessageIds[] = $sentEnvelope->last(TransportMessageIdStamp::class)?->getId();
-        }
-        $firstPulsarMessages = $this->pulsarClient->receiveAll($firstPulsarConsumer);
-        $secondPulsarMessages = $this->pulsarClient->receiveAll($secondPulsarConsumer);
+        $sentEnvelope = $sender->send(new Envelope($sendPasswordResetEmail, [new MessageKeyStamp('user-1')]));
+        $pulsarMessage = $this->pulsarClient->receive($this->pulsarConsumer);
 
-        $pulsarMessages = [...$firstPulsarMessages, ...$secondPulsarMessages];
-        $receivedMessageIds = array_map(
-            static fn (Message $message): string => $message->getMessageId(),
-            $pulsarMessages,
-        );
-        $partitionKeys = array_map(
-            static fn (Message $message): ?string => $message->getPartitionKey(),
-            $pulsarMessages,
-        );
+        $sentMessageId = $sentEnvelope->last(TransportMessageIdStamp::class)?->getId();
 
-        self::assertTrue(
-            [] === $firstPulsarMessages || [] === $secondPulsarMessages,
-            'Both consumers received messages with the same key.',
-        );
-        // all the messages went to one consumer, in the order they were sent
-        self::assertSame($sentMessageIds, $receivedMessageIds);
-        self::assertSame(array_fill(0, self::KEYED_MESSAGE_COUNT, 'user-1'), $partitionKeys);
+        self::assertNotNull($sentMessageId);
+
+        self::assertSame($sentMessageId, $pulsarMessage->getMessageId());
+        // the broker routes by this key (partitions, Key_Shared subscriptions), so the key reaching it is what the
+        // sender is responsible for
+        self::assertSame('user-1', $pulsarMessage->getPartitionKey());
     }
 
     public function testMessageSequenceIdStampDeduplicatesTheMessage(): void
@@ -201,25 +166,5 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
             new NullLogger(),
             Serializer::create(),
         );
-    }
-
-    private function createPulsarConsumer(
-        int $subscriptionType = SubscriptionType::Shared,
-        string $subscription = self::SUBSCRIPTION,
-    ): Consumer {
-        return $this->pulsarClient->createConsumer($this->topic, $subscription, $subscriptionType);
-    }
-
-    /**
-     * The consumer asks the broker for messages (sends its flow permits) only in `receive()`, so this receives once.
-     */
-    private function startReceiving(Consumer $consumer): void
-    {
-        try {
-            $consumer->receive(false);
-            self::fail('No message was expected before the first send.');
-        } catch (MessageNotFound) {
-            // nothing was sent yet
-        }
     }
 }
