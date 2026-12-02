@@ -122,7 +122,7 @@ final class ConsumerFactoryTest extends TestCase
     /**
      * @return iterable<string, array{string, string, string, list<string>}>
      */
-    public static function topicsProvider(): iterable
+    public static function topicProvider(): iterable
     {
         foreach (self::retryTopicProvider() as $name => [$subscriptionName, $retryTopicType, $topic, $retryTopic]) {
             yield $name => [
@@ -136,51 +136,9 @@ final class ConsumerFactoryTest extends TestCase
     }
 
     /**
-     * @param list<string> $expected
-     */
-    #[DataProvider('topicsProvider')]
-    public function testCreateSubscribesToTheRootTopicAndItsRetryTopic(
-        string $subscriptionName,
-        string $retryTopicType,
-        string $rootTopic,
-        array $expected,
-    ): void {
-        $options = $this->createFactory([
-            'topic' => $rootTopic,
-            'consumer' => [
-                'retry_topic' => $retryTopicType,
-                'subscription' => ['name' => $subscriptionName],
-            ],
-        ])->createOptions();
-
-        self::assertSame($expected, $options->getTopics());
-    }
-
-    /**
-     * @param list<string> $expected
-     */
-    #[DataProvider('topicsProvider')]
-    public function testCreateSubscribesToTheConsumerTopicAndItsRetryTopic(
-        string $subscriptionName,
-        string $retryTopicType,
-        string $topic,
-        array $expected,
-    ): void {
-        $options = $this->createFactory([
-            'consumer' => [
-                'topic' => $topic,
-                'retry_topic' => $retryTopicType,
-                'subscription' => ['name' => $subscriptionName],
-            ],
-        ])->createOptions();
-
-        self::assertSame($expected, $options->getTopics());
-    }
-
-    /**
      * @return iterable<string, array{string, string, list<string>, list<string>}>
      */
-    public static function consumerTopicsProvider(): iterable
+    public static function topicsProvider(): iterable
     {
         $topics = [];
         $topicsWithRetryTopics = [];
@@ -207,10 +165,52 @@ final class ConsumerFactoryTest extends TestCase
     }
 
     /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('topicProvider')]
+    public function testCreateSubscribesToTheRootTopicAndItsRetryTopic(
+        string $subscriptionName,
+        string $retryTopicType,
+        string $rootTopic,
+        array $expected,
+    ): void {
+        $options = $this->createFactory([
+            'topic' => $rootTopic,
+            'consumer' => [
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
+            ],
+        ])->createOptions();
+
+        self::assertSame($expected, $options->getTopics());
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('topicProvider')]
+    public function testCreateSubscribesToTheConsumerTopicAndItsRetryTopic(
+        string $subscriptionName,
+        string $retryTopicType,
+        string $topic,
+        array $expected,
+    ): void {
+        $options = $this->createFactory([
+            'consumer' => [
+                'topic' => $topic,
+                'retry_topic' => $retryTopicType,
+                'subscription' => ['name' => $subscriptionName],
+            ],
+        ])->createOptions();
+
+        self::assertSame($expected, $options->getTopics());
+    }
+
+    /**
      * @param list<string> $topics
      * @param list<string> $expected
      */
-    #[DataProvider('consumerTopicsProvider')]
+    #[DataProvider('topicsProvider')]
     public function testCreateSubscribesToTheConsumerTopicsAndTheirRetryTopics(
         string $subscriptionName,
         string $retryTopicType,

@@ -82,7 +82,8 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         $this->publish($sendPasswordResetEmail);
         $receivedEnvelope = $this->receive($receiver);
         $receiver->ack($receivedEnvelope);
-        unset($receiver); // closes the consumer
+
+        $receiver->close();
 
         $this->assertNoEnvelope($this->createReceiver());
     }
@@ -96,7 +97,8 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
         $this->publish($sendPasswordResetEmail);
         $receivedEnvelope = $this->receive($receiver);
         $receiver->reject($receivedEnvelope);
-        unset($receiver); // closes the consumer
+
+        $receiver->close();
 
         $this->assertNoEnvelope($this->createReceiver());
     }
@@ -109,7 +111,8 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
 
         $publishedMessageId = $this->publish($sendPasswordResetEmail);
         $this->receive($receiver);
-        unset($receiver); // closes the consumer without acknowledging the message
+
+        $receiver->close(); // closes the consumer without acknowledging the message
 
         $redeliveredEnvelope = $this->receive($this->createReceiver());
 
@@ -133,7 +136,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
             self::fail('A MessageDecodingFailedException was expected.');
         } catch (MessageDecodingFailedException) {
         }
-        unset($receiver); // closes the consumer
+        $receiver->close();
 
         $this->assertNoEnvelope($this->createReceiver());
     }

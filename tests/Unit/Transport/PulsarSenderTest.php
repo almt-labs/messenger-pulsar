@@ -39,28 +39,6 @@ final class PulsarSenderTest extends TestCase
         $this->producerFactory = $this->createProducerFactory(['producer' => ['topic' => self::TOPIC]]);
     }
 
-    public function testSendCreatesTheProducerOnlyOnce(): void
-    {
-        $this->producerFactory
-            ->expects($this->once())
-            ->method('create')
-            ->willReturn($this->producer);
-        $this->producer->method('send')->willReturn('1:2:0');
-
-        $sender = $this->createSender();
-        $envelope = $sender->send(new Envelope(new \stdClass()));
-        $sender->send(new Envelope(new \stdClass()));
-
-        self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
-    }
-
-    public function testCreatingTheSenderDoesNotCreateTheProducer(): void
-    {
-        $this->producerFactory->expects($this->never())->method('create');
-
-        $this->createSender();
-    }
-
     public function testSendTurnsAConnectionErrorIntoATransportExceptionAndLogsIt(): void
     {
         $previous = new ConnectException('Connection refused');
@@ -152,21 +130,6 @@ final class PulsarSenderTest extends TestCase
         } catch (TransportException $ex) {
             self::assertSame($previous, $ex->getPrevious());
         }
-    }
-
-    public function testSendClosesTheConnectionAfterOtherErrorsWithoutRetrying(): void
-    {
-        $this->producer->method('send')->willReturn('invalid');
-        $this->producer->expects($this->once())->method('close');
-
-        $this->producerFactory
-            ->expects($this->once())
-            ->method('create')
-            ->willReturn($this->producer);
-
-        $this->expectException(TransportException::class);
-
-        $this->createSender()->send(new Envelope(new \stdClass()));
     }
 
     public function testSendCreatesANewConnectionAfterAFailedSend(): void

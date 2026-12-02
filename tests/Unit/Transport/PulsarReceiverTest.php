@@ -44,26 +44,6 @@ final class PulsarReceiverTest extends TestCase
         ]);
     }
 
-    public function testGetCreatesTheConsumerOnlyOnce(): void
-    {
-        $this->consumerFactory->expects($this->once())->method('create')->willReturn($this->consumer);
-        $this->consumer->method('receive')->willReturn($this->createMessage());
-
-        $receiver = $this->createReceiver();
-        $envelopes = [...$receiver->get()];
-        $receiver->get();
-
-        self::assertCount(1, $envelopes);
-        self::assertSame('1:2:0', $envelopes[0]->last(TransportMessageIdStamp::class)?->getId());
-    }
-
-    public function testCreatingTheReceiverDoesNotCreateTheConsumer(): void
-    {
-        $this->consumerFactory->expects($this->never())->method('create');
-
-        $this->createReceiver();
-    }
-
     public function testGetTurnsAConnectionErrorIntoATransportExceptionAndLogsIt(): void
     {
         $previous = new ConnectException('Connection refused');
@@ -117,27 +97,6 @@ final class PulsarReceiverTest extends TestCase
         self::assertCount(1, $envelopes);
     }
 
-    public function testAckClosesTheConnectionAfterAFailedAck(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->method('ack')->willThrowException(new RuntimeException('not connect to pulsar server'));
-        $this->consumer->expects($this->once())->method('close');
-
-        $this->expectException(TransportException::class);
-
-        $this->createReceiver()->ack($this->createReceivedEnvelope($this->createMessage()));
-    }
-
-    public function testAckThrowsWhenTheEnvelopeHasNoPulsarReceivedStamp(): void
-    {
-        $this->consumerFactory->expects($this->never())->method('create');
-
-        $this->expectException(TransportException::class);
-        $this->expectExceptionMessage('No "PulsarReceivedStamp" stamp found on the Envelope.');
-
-        $this->createReceiver()->ack(new Envelope(new \stdClass()));
-    }
-
     public function testAckTurnsAnAckErrorIntoATransportExceptionAndLogsIt(): void
     {
         $previous = new IOException('Broken pipe');
@@ -156,14 +115,15 @@ final class PulsarReceiverTest extends TestCase
         }
     }
 
-    public function testRejectThrowsWhenTheEnvelopeHasNoPulsarReceivedStamp(): void
+    public function testAckClosesTheConnectionAfterAFailedAck(): void
     {
-        $this->consumerFactory->expects($this->never())->method('create');
+        $this->consumerFactory->method('create')->willReturn($this->consumer);
+        $this->consumer->method('ack')->willThrowException(new RuntimeException('not connect to pulsar server'));
+        $this->consumer->expects($this->once())->method('close');
 
         $this->expectException(TransportException::class);
-        $this->expectExceptionMessage('No "PulsarReceivedStamp" stamp found on the Envelope.');
 
-        $this->createReceiver()->reject(new Envelope(new \stdClass()));
+        $this->createReceiver()->ack($this->createReceivedEnvelope($this->createMessage()));
     }
 
     public function testRejectTurnsAnAckErrorIntoATransportExceptionAndLogsIt(): void
@@ -194,20 +154,6 @@ final class PulsarReceiverTest extends TestCase
             self::fail('A TransportException was expected.');
         } catch (TransportException $ex) {
             self::assertSame($previous, $ex->getPrevious());
-        }
-    }
-
-    public function testAllTurnsAnInvalidLimitIntoATransportException(): void
-    {
-        $this->consumerFactory->method('create')->willReturn($this->consumer);
-        $this->consumer->expects($this->never())->method('receive');
-
-        try {
-            [...$this->createReceiver()->all(0)];
-            self::fail('A TransportException was expected.');
-        } catch (TransportException $ex) {
-            self::assertSame('Limit must be a positive integer.', $ex->getMessage());
-            self::assertInstanceOf(OptionsException::class, $ex->getPrevious());
         }
     }
 

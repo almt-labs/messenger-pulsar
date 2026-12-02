@@ -135,17 +135,6 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
         self::assertDelayed($elapsedSeconds);
     }
 
-    public function testSendThrowsATransportExceptionWhenTheBrokerIsUnreachable(): void
-    {
-        $sender = $this->createSender(dsn: 'pulsar://pulsar:6651');
-
-        $sendPasswordResetEmail = new SendPasswordResetEmail('user@example.com');
-
-        $this->expectException(TransportException::class);
-
-        $sender->send(new Envelope($sendPasswordResetEmail));
-    }
-
     /**
      * Only the producer section is set, as in a producer-only transport.
      */

@@ -107,7 +107,8 @@ final class ConsumeMessagesCommandTest extends MessengerFunctionalTestCase
 
     public function testExhaustedMessageGoesToTheFailureTransport(): void
     {
-        // the `consumer` transport retries once in the test env, so the retry is the last attempt
+        // FailingMessage has no routing: it is published with the raw client, not dispatched on the bus, and the
+        // retry and failure listeners send it to the receiving transport and to `failure_transport`, not by routing
         $failingMessage = new FailingMessage('exhausted', failures: 99);
         $this->publish($failingMessage);
 
@@ -116,10 +117,12 @@ final class ConsumeMessagesCommandTest extends MessengerFunctionalTestCase
 
         $this->consume(limit: 2, timeLimit: self::RECEIVE_TIMEOUT_SECONDS);
 
+        // in `config/packages/messenger.yaml` the max_retries is 1
         self::assertCount(2, $this->receivedEnvelopes);
         self::assertCount(1, $this->retriedEnvelopes);
         self::assertSame([], $this->handledEnvelopes);
 
+        // Use raw pulsar client to verify if the message arive in the failed topic
         $failedPulsarMessage = $this->pulsarClient->receive($failedConsumer);
 
         $failedEnvelope = $this->getSerializer()->decode([
