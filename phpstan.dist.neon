@@ -5,4 +5,5 @@ parameters:
         - bin/
         - src/
         - tests/
+        - messenger-pulsar-bundle/config/
         - messenger-pulsar-bundle/src/

@@ -12,6 +12,7 @@ return (new PhpCsFixer\Config())
                 __DIR__.'/bin',
                 __DIR__.'/src',
                 __DIR__.'/tests',
+                __DIR__.'/messenger-pulsar-bundle/config',
                 __DIR__.'/messenger-pulsar-bundle/src',
             ])
     )

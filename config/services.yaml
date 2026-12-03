@@ -23,20 +23,6 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
-    AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory:
-        tags:
-            - { name: messenger.transport_factory }
-            - { name: monolog.logger, channel: pulsar }
-
-    AlmtLabs\MessengerPulsarBundle\Transport\SymfonyMessenger\EventListener\SendFailedMessageForRetryListenerDecorator:
-        decorates: messenger.retry.send_failed_message_for_retry_listener
-        arguments:
-            $inner: '@AlmtLabs\MessengerPulsarBundle\Transport\SymfonyMessenger\EventListener\SendFailedMessageForRetryListenerDecorator.inner'
-            $receiversLocator: "@messenger.receiver_locator"
-            $retryStrategyLocator: "@messenger.retry_strategy_locator"
-        tags:
-            - { name: monolog.logger, channel: messenger }
-
 when@test:
     services:
         # handler of the message the functional tests use to make the worker fail
