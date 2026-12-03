@@ -24,7 +24,7 @@ final class ConsumerConnection
     ) {
     }
 
-    public function close()
+    public function close(): void
     {
         try {
             $this->consumer->close();

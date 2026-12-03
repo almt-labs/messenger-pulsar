@@ -52,7 +52,7 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
     /**
      * Closes the current connections, if any, so the next method call creates new ones.
      */
-    public function close()
+    public function close(): void
     {
         $this->consumerConnection?->close();
         $this->consumerConnection = null;

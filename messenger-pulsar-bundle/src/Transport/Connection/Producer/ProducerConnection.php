@@ -22,7 +22,7 @@ class ProducerConnection
     ) {
     }
 
-    public function close()
+    public function close(): void
     {
         try {
             $this->producer->close();
