@@ -8,15 +8,15 @@
     "packages": [
         {
             "name": "almt-labs/messenger-pulsar-bundle",
-            "version": "dev-main",
+            "version": "1.x-dev",
             "dist": {
                 "type": "path",
                 "url": "messenger-pulsar-bundle",
-                "reference": "4ba03029a7a76c1cfedf03608de07f5b694fe263"
+                "reference": "615b7c8dca710181a5e0985b0d5107f3b0e4b229"
             },
             "require": {
                 "ext-bcmath": "*",
-                "ikilobyte/pulsar-client-php": "^1.4",
+                "ikilobyte/pulsar-client-php": "1.4.10",
                 "php": ">=8.2.35",
                 "symfony/config": "6.4.*",
                 "symfony/console": "6.4.*",
@@ -97,16 +97,16 @@
         },
         {
             "name": "ikilobyte/pulsar-client-php",
-            "version": "v1.4.13",
+            "version": "v1.4.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ikilobyte/pulsar-client-php.git",
-                "reference": "5239df9db8935542b9f5035c7628aec8044f1635"
+                "reference": "26872235437c029ef0295a0f81321f8188f3193e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/ikilobyte/pulsar-client-php/zipball/5239df9db8935542b9f5035c7628aec8044f1635",
-                "reference": "5239df9db8935542b9f5035c7628aec8044f1635",
+                "url": "https://api.github.com/repos/ikilobyte/pulsar-client-php/zipball/26872235437c029ef0295a0f81321f8188f3193e",
+                "reference": "26872235437c029ef0295a0f81321f8188f3193e",
                 "shasum": ""
             },
             "require": {
@@ -117,11 +117,6 @@
             },
             "require-dev": {
                 "symfony/var-dumper": "^3.4"
-            },
-            "suggest": {
-                "ext-lz4": "Required to use lz4 compression (https://github.com/kjdev/php-ext-lz4)",
-                "ext-snappy": "Required to use snappy compression (https://github.com/kjdev/php-ext-snappy)",
-                "ext-zstd": "Required to use zstd compression"
             },
             "type": "library",
             "autoload": {
@@ -141,9 +136,9 @@
             ],
             "support": {
                 "issues": "https://github.com/ikilobyte/pulsar-client-php/issues",
-                "source": "https://github.com/ikilobyte/pulsar-client-php/tree/v1.4.13"
+                "source": "https://github.com/ikilobyte/pulsar-client-php/tree/v1.4.10"
             },
-            "time": "2026-10-14T08:11:41+00:00"
+            "time": "2026-07-20T06:21:11+00:00"
         },
         {
             "name": "monolog/monolog",

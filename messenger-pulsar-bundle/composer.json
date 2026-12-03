@@ -20,7 +20,7 @@
     "require": {
         "php": ">=8.2.35",
         "ext-bcmath": "*",
-        "ikilobyte/pulsar-client-php": "^1.4",
+        "ikilobyte/pulsar-client-php": "1.4.10",
         "symfony/config": "6.4.*",
         "symfony/console": "6.4.*",
         "symfony/messenger": "6.4.*"

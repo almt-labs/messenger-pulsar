@@ -1,4 +1,7 @@
-FROM php:8.2.35-cli-trixie AS app_dev
+# Set in .env; CI overrides it to test other PHP versions
+ARG PHP_VERSION
+
+FROM php:${PHP_VERSION}-cli-trixie AS app_dev
 
 RUN apt-get update -y \
     # symfony-cli

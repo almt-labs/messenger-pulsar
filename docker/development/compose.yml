@@ -38,6 +38,7 @@ services:
             dockerfile: docker/Dockerfile
             target: app_dev
             args:
+                - PHP_VERSION=${PHP_VERSION}
                 - HOST_UID=${HOST_UID}
                 - HOST_GID=${HOST_GID}
         image: almt-labs/messenger-pulsar-app:dev

@@ -1,0 +1,121 @@
+name: CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    schedule:
+        - cron: "0 0 1,16 * *"
+
+permissions:
+    contents: read
+
+jobs:
+    unit:
+        name: Unit tests (PHP ${{ matrix.php }})
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                php: &php-versions ["8.2", "8.3", "8.4", "8.5"]
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: bcmath
+                  coverage: none
+
+            - name: Install dependencies
+              uses: ramsey/composer-install@v3
+
+            - name: Unit tests
+              run: vendor/bin/phpunit --testsuite unit
+
+    broker:
+        name: Integration and functional tests (PHP ${{ matrix.php }}, Pulsar ${{ matrix.pulsar }})
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                php: *php-versions
+                pulsar: ["4.0.12", "3.3.6"]
+        env:
+            # tput in the Makefile needs a terminal type
+            TERM: xterm
+            # For docker compose: a shell variable wins over the --env-file values
+            PHP_VERSION: ${{ matrix.php }}
+            PULSAR_VERSION: ${{ matrix.pulsar }}
+            # For make: a variable in MAKEFLAGS counts as a command-line variable, so it wins over the value the
+            # Makefile includes from .env (an environment variable would lose), and it is exported to docker compose
+            MAKEFLAGS: PHP_VERSION=${{ matrix.php }} PULSAR_VERSION=${{ matrix.pulsar }}
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Start Pulsar
+              run: >
+                  docker compose --file docker/development/compose.yml --env-file .env --env-file .env.dev
+                  up --detach pulsar
+
+            - name: Build the app image
+              run: make build service=app
+
+            - name: Install dependencies
+              run: make dependency
+
+            - name: Provision Pulsar
+              run: make pulsar-provision
+
+            - name: Integration tests
+              run: make test suite=integration XDEBUG_MODE=off
+
+            - name: Functional tests
+              run: make test suite=functional XDEBUG_MODE=off
+
+            - name: Pulsar logs
+              if: failure()
+              run: make log service=pulsar
+
+    phpstan:
+        name: PHPStan
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: "8.2"
+                  extensions: bcmath
+                  coverage: none
+
+            - name: Install dependencies
+              uses: ramsey/composer-install@v3
+
+            - name: PHPStan
+              run: vendor/bin/phpstan analyse
+
+    php-cs-fixer:
+        name: PHP-CS-Fixer
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: "8.2"
+                  extensions: bcmath
+                  coverage: none
+
+            - name: Install dependencies
+              uses: ramsey/composer-install@v3
+
+            - name: PHP-CS-Fixer
+              run: vendor/bin/php-cs-fixer check --diff
