@@ -2,6 +2,7 @@
 
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
+use AlmtLabs\MessengerPulsarBundle\Command\ConfigReferenceCommand;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\SymfonyMessenger\EventListener\SendFailedMessageForRetryListenerDecorator;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -36,5 +37,9 @@ return static function (ContainerConfigurator $container): void {
                 service('logger')->ignoreOnInvalid(),
                 service('event_dispatcher'),
             ])
+
+        // Prints the reference of the transport options (bin/console almt-labs:pulsar:config-reference).
+        ->set('almt_labs.messenger_pulsar.config_reference_command', ConfigReferenceCommand::class)
+            ->tag('console.command')
     ;
 };

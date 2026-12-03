@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Tests\Functional\Command;
+
+use AlmtLabs\MessengerPulsarBundle\Command\ConfigReferenceCommand;
+use PHPUnit\Framework\Attributes\CoversClass;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+
+/**
+ * Proves that the bundle registers the command by itself. The output is tested in the unit test. Needs no broker.
+ */
+#[CoversClass(ConfigReferenceCommand::class)]
+final class ConfigReferenceCommandTest extends KernelTestCase
+{
+    public function testTheBundleRegistersTheCommand(): void
+    {
+        $application = new Application(self::bootKernel());
+
+        $tester = new CommandTester($application->find('almt-labs:pulsar:config-reference'));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+        self::assertStringContainsString("\noptions:\n", $tester->getDisplay());
+    }
+}
