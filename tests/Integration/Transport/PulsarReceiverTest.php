@@ -3,6 +3,7 @@
 namespace App\Tests\Integration\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
@@ -190,7 +191,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
 
     public function testSendToRetryWithSameRetryTopicDeliversTheMessageFromTheOriginalTopic(): void
     {
-        $receiver = $this->createReceiver(['retry_topic' => 'same']);
+        $receiver = $this->createReceiver(['retry_topic_mode' => 'same']);
 
         $sendPasswordResetEmail = new SendPasswordResetEmail('user@example.com');
 
@@ -404,6 +405,7 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
 
         return new PulsarReceiver(
             new ConsumerFactory($this->getDsn(), $options),
+            new RetryProducerFactory($this->getDsn(), $options),
             new NullLogger(),
             Serializer::create(),
         );

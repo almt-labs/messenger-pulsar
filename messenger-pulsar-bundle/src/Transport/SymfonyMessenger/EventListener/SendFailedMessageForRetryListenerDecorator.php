@@ -38,7 +38,7 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  * consequently, to the original topic.
  *
  * This decorator changes that behavior for `PulsarTransport` by calling its
- * `sendToRetry` method. When the transport has `retry_topic` configured as
+ * `sendToRetry` method. When the transport has `retry_topic_mode` configured as
  * `derived`, the message is sent to a topic named using the following format:
  * `original_topic-subscription_name-retry`.
  *

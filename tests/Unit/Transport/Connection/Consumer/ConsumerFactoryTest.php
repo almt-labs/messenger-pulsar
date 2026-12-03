@@ -103,7 +103,7 @@ final class ConsumerFactoryTest extends TestCase
         foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic]) {
             yield "{$name} (same)" => [
                 $subscriptionName,
-                ConsumerFactory::RETRY_TOPIC_SAME,
+                ConsumerFactory::RETRY_TOPIC_MODE_SAME,
                 $topic,
                 $topic,
             ];
@@ -112,7 +112,7 @@ final class ConsumerFactoryTest extends TestCase
         foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic, $retryTopic]) {
             yield "{$name} (derived)" => [
                 $subscriptionName,
-                ConsumerFactory::RETRY_TOPIC_DERIVED,
+                ConsumerFactory::RETRY_TOPIC_MODE_DERIVED,
                 $topic,
                 $retryTopic,
             ];
@@ -124,10 +124,10 @@ final class ConsumerFactoryTest extends TestCase
      */
     public static function topicProvider(): iterable
     {
-        foreach (self::retryTopicProvider() as $name => [$subscriptionName, $retryTopicType, $topic, $retryTopic]) {
+        foreach (self::retryTopicProvider() as $name => [$subscriptionName, $retryTopicMode, $topic, $retryTopic]) {
             yield $name => [
                 $subscriptionName,
-                $retryTopicType,
+                $retryTopicMode,
                 $topic,
                 // with the same retry topic, the retry topic is the topic itself
                 array_values(array_unique([$topic, $retryTopic])),
@@ -151,14 +151,14 @@ final class ConsumerFactoryTest extends TestCase
 
         yield 'same' => [
             self::SUBSCRIPTION_NAME,
-            ConsumerFactory::RETRY_TOPIC_SAME,
+            ConsumerFactory::RETRY_TOPIC_MODE_SAME,
             $topics,
             $topics,
         ];
         // each topic followed by its retry topic, listed once: several topics derive to the same retry topic
         yield 'derived' => [
             self::SUBSCRIPTION_NAME,
-            ConsumerFactory::RETRY_TOPIC_DERIVED,
+            ConsumerFactory::RETRY_TOPIC_MODE_DERIVED,
             $topics,
             array_values(array_unique($topicsWithRetryTopics)),
         ];
@@ -170,14 +170,14 @@ final class ConsumerFactoryTest extends TestCase
     #[DataProvider('topicProvider')]
     public function testCreateSubscribesToTheRootTopicAndItsRetryTopic(
         string $subscriptionName,
-        string $retryTopicType,
+        string $retryTopicMode,
         string $rootTopic,
         array $expected,
     ): void {
         $options = $this->createFactory([
             'topic' => $rootTopic,
             'consumer' => [
-                'retry_topic' => $retryTopicType,
+                'retry_topic_mode' => $retryTopicMode,
                 'subscription' => ['name' => $subscriptionName],
             ],
         ])->createOptions();
@@ -191,14 +191,14 @@ final class ConsumerFactoryTest extends TestCase
     #[DataProvider('topicProvider')]
     public function testCreateSubscribesToTheConsumerTopicAndItsRetryTopic(
         string $subscriptionName,
-        string $retryTopicType,
+        string $retryTopicMode,
         string $topic,
         array $expected,
     ): void {
         $options = $this->createFactory([
             'consumer' => [
                 'topic' => $topic,
-                'retry_topic' => $retryTopicType,
+                'retry_topic_mode' => $retryTopicMode,
                 'subscription' => ['name' => $subscriptionName],
             ],
         ])->createOptions();
@@ -213,14 +213,14 @@ final class ConsumerFactoryTest extends TestCase
     #[DataProvider('topicsProvider')]
     public function testCreateSubscribesToTheConsumerTopicsAndTheirRetryTopics(
         string $subscriptionName,
-        string $retryTopicType,
+        string $retryTopicMode,
         array $topics,
         array $expected,
     ): void {
         $options = $this->createFactory([
             'consumer' => [
                 'topics' => $topics,
-                'retry_topic' => $retryTopicType,
+                'retry_topic_mode' => $retryTopicMode,
                 'subscription' => ['name' => $subscriptionName],
             ],
         ])->createOptions();
@@ -231,13 +231,13 @@ final class ConsumerFactoryTest extends TestCase
     #[DataProvider('retryTopicProvider')]
     public function testGetRetryTopic(
         string $subscriptionName,
-        string $retryTopicType,
+        string $retryTopicMode,
         string $topic,
         string $expected,
     ): void {
         $factory = $this->createFactory([
             'consumer' => [
-                'retry_topic' => $retryTopicType,
+                'retry_topic_mode' => $retryTopicMode,
                 'subscription' => ['name' => $subscriptionName],
             ],
         ]);
@@ -277,11 +277,11 @@ final class ConsumerFactoryTest extends TestCase
             [
                 'consumer' => [
                     'topic' => 'persistent://public/default/a',
-                    'retry_topic' => 'other',
+                    'retry_topic_mode' => 'other',
                     'subscription' => ['name' => 'sub'],
                 ],
             ],
-            'Invalid retry_topic "other". Expected "same" or "derived".',
+            'Invalid retry_topic_mode "other". Expected "same" or "derived".',
         ];
         yield 'zero receive queue size' => [
             [

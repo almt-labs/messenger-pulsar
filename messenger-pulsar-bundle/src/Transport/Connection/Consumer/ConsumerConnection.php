@@ -2,9 +2,7 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
 use Psr\Log\LoggerInterface;
-use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\MessageNotFound;
 use Pulsar\Exception\OptionsException;
@@ -61,31 +59,6 @@ final class ConsumerConnection
         $this->consumer->ack($message);
 
         $this->removeFromCache($message);
-    }
-
-    /**
-     * @param array<string, string> $properties
-     *
-     * @throws ConnectException
-     * @throws IOException
-     * @throws OptionsException
-     * @throws RuntimeException
-     * @throws \Exception
-     */
-    public function sendToRetry(
-        string $retryTopic,
-        string $payload,
-        array $properties = [],
-        ?int $delaySeconds = null,
-        ?string $key = null,
-    ): string {
-        $options = MessageHelper::createOptions($properties, $delaySeconds, null, $key);
-
-        $id = $this->consumer->sendToRetry($retryTopic, $payload, $options);
-
-        MessageHelper::verifyId($id);
-
-        return $id;
     }
 
     /**

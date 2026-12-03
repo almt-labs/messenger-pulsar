@@ -14,7 +14,7 @@ use Pulsar\Proto\CompressionType;
 
 /**
  * Turns the transport config into the options of the Pulsar producer, then creates the producer and connects it
- * to the broker. Not `final`, so tests can mock it.
+ * to the broker. Not `final`, so tests can mock it and `RetryProducerFactory` can extend it.
  *
  * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  * @phpstan-import-type PulsarProducerConfig from PulsarTransportFactory
@@ -26,8 +26,8 @@ class ProducerFactory
      */
     public function __construct(
         #[\SensitiveParameter]
-        private readonly string $dsn,
-        private readonly array $config = [],
+        protected readonly string $dsn,
+        protected readonly array $config = [],
     ) {
     }
 
@@ -51,23 +51,7 @@ class ProducerFactory
      */
     public function createOptions(): ProducerOptions
     {
-        $producerConfig = $this->getProducerConfig();
-
-        $producerOptions = ClientOptionsConfigurator::configure(new ProducerOptions(), $this->dsn, $this->config);
-
-        if (null !== $name = $this->getName()) {
-            $producerOptions->setProducerName($name);
-        }
-
-        $producerOptions->setTopic($this->getTopic());
-
-        $producerOptions->setCompression($this->getCompressionType());
-
-        if (null !== $initialSubscriptionName = $producerConfig['initial_subscription_name'] ?? null) {
-            $producerOptions->setInitialSubscriptionName($initialSubscriptionName);
-        }
-
-        return $producerOptions;
+        return $this->buildOptions($this->getTopic());
     }
 
     /**
@@ -121,6 +105,30 @@ class ProducerFactory
     }
 
     /**
+     * Builds the options from the producer config, with the given topic in place of the configured one.
+     *
+     * @throws OptionsException
+     */
+    protected function buildOptions(string $topic): ProducerOptions
+    {
+        $producerOptions = ClientOptionsConfigurator::configure(new ProducerOptions(), $this->dsn, $this->config);
+
+        if (null !== $name = $this->getName()) {
+            $producerOptions->setProducerName($name);
+        }
+
+        $producerOptions->setTopic($topic);
+
+        $producerOptions->setCompression($this->getCompressionType());
+
+        if (null !== $initialSubscriptionName = $this->getInitialSubscriptionName()) {
+            $producerOptions->setInitialSubscriptionName($initialSubscriptionName);
+        }
+
+        return $producerOptions;
+    }
+
+    /**
      * Read here and not in the constructor: `PulsarTransportFactory` builds this factory for every transport,
      * so a consumer-only transport must not fail before a `PulsarSender` method is called.
      *
@@ -128,9 +136,17 @@ class ProducerFactory
      *
      * @throws OptionsException
      */
-    private function getProducerConfig(): array
+    protected function getProducerConfig(): array
     {
         return $this->config['producer']
             ?? throw new OptionsException('No producer configured for Pulsar transport.');
+    }
+
+    /**
+     * @throws OptionsException
+     */
+    private function getInitialSubscriptionName(): ?string
+    {
+        return $this->getProducerConfig()['initial_subscription_name'] ?? null;
     }
 }

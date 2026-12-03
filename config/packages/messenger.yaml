@@ -18,7 +18,7 @@ framework:
                         name: "messenger-pulsar"
                     consumer:
                         name: "messenger-pulsar"
-                        retry_topic: same
+                        retry_topic_mode: same
                         subscription:
                             name: "messenger-pulsar"
                             type: "Exclusive"
@@ -55,8 +55,7 @@ framework:
 # A key under `options` replaces the whole key of the base config, so `producer` and `consumer` are repeated in full.
 when@test:
     parameters:
-        messenger_test.send_password_reset_email_topic:
-            "persistent://almt-labs/test/messenger-send-password-reset-email-%env(MESSENGER_TEST_RUN_ID)%"
+        messenger_test.send_password_reset_email_topic: "persistent://almt-labs/test/messenger-send-password-reset-email-%env(MESSENGER_TEST_RUN_ID)%"
 
     framework:
         messenger:

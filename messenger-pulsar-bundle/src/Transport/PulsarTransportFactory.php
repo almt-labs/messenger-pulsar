@@ -4,6 +4,7 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Messenger\Transport\TransportFactoryInterface;
@@ -16,11 +17,17 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  *     compression_type?: string,
  *     initial_subscription_name?: string,
  * }
+ * @phpstan-type PulsarRetryProducerConfig array{
+ *     name?: string,
+ *     compression_type?: string,
+ *     initial_subscription_name?: string,
+ * }
  * @phpstan-type PulsarConsumerConfig array{
  *     name?: string,
  *     topic?: string,
  *     topics?: list<string>,
- *     retry_topic?: string,
+ *     retry_topic_mode?: string,
+ *     retry_producer?: PulsarRetryProducerConfig,
  *     receive_queue_size?: int,
  *     subscription?: array{
  *         name?: string,
@@ -51,6 +58,10 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  *     consumer?: PulsarConsumerConfig,
  * }
  *
+ * A transport that consumes sends its failed messages to their retry topic (chosen by `consumer.retry_topic_mode`) with
+ * the settings of `consumer.retry_producer`, or with the client defaults without it. The `producer` section is only for
+ * sending.
+ *
  * @implements TransportFactoryInterface<PulsarTransport>
  */
 final class PulsarTransportFactory implements TransportFactoryInterface
@@ -77,6 +88,7 @@ final class PulsarTransportFactory implements TransportFactoryInterface
 
         $receiver = new PulsarReceiver(
             new ConsumerFactory($dsn, $options),
+            new RetryProducerFactory($dsn, $options),
             $this->logger,
             $serializer,
         );

@@ -80,7 +80,7 @@ final class PulsarSenderTest extends TestCase
             ->willReturnOnConsecutiveCalls($this->producer, $newProducer);
 
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())->method('warning')->with('Pulsar producer connection lost, retrying.');
+        $logger->expects($this->once())->method('warning')->with('Pulsar producer connection lost, reconnecting.');
         $logger->expects($this->never())->method('alert');
 
         $envelope = $this->createSender(logger: $logger)->send(new Envelope(new \stdClass()));
@@ -88,7 +88,7 @@ final class PulsarSenderTest extends TestCase
         self::assertSame('1:2:0', $envelope->last(TransportMessageIdStamp::class)?->getId());
     }
 
-    public function testSendRetriesAFailedFirstConnection(): void
+    public function testSendReconnectsAfterAFailedFirstConnection(): void
     {
         $this->producer->method('send')->willReturn('1:2:0');
 
@@ -110,13 +110,13 @@ final class PulsarSenderTest extends TestCase
     }
 
     /**
-     * Sleeps about 1.5 seconds: the second and third retries wait before reconnecting.
+     * Sleeps about 1.5 seconds: the second and third reconnects wait before connecting again.
      */
-    public function testSendGivesUpAfterThreeRetries(): void
+    public function testSendGivesUpAfterThreeReconnects(): void
     {
         $previous = new IOException('Broken pipe');
         $this->producer->method('send')->willThrowException($previous);
-        // 3 before the retries, 1 after the last failure
+        // 3 before the reconnects, 1 after the last failure
         $this->producer->expects($this->exactly(4))->method('close');
 
         $this->producerFactory

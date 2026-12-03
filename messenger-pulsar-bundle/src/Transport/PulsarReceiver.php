@@ -4,6 +4,9 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerConnection;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerConnection;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerReconnector;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
@@ -28,20 +31,35 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 {
     private ?ConsumerConnection $consumerConnection = null;
 
+    /**
+     * One per retry topic: a producer is bound to one topic, and the retry topic depends on the failed message's topic.
+     *
+     * @var array<string, ProducerConnection>
+     */
+    private array $retryProducerConnections = [];
+
+    private readonly ProducerReconnector $producerReconnector;
+
     public function __construct(
         private readonly ConsumerFactory $consumerFactory,
+        private readonly RetryProducerFactory $retryProducerFactory,
         private readonly LoggerInterface $logger,
         private readonly SerializerInterface $serializer,
     ) {
+        $this->producerReconnector = new ProducerReconnector($logger);
     }
 
     /**
-     * Closes the current connection, if any, so the next method call creates a new one.
+     * Closes the current connections, if any, so the next method call creates new ones.
      */
     public function close()
     {
         $this->consumerConnection?->close();
         $this->consumerConnection = null;
+
+        foreach (array_keys($this->retryProducerConnections) as $retryTopic) {
+            $this->closeRetryProducerConnection($retryTopic);
+        }
     }
 
     /**
@@ -234,13 +252,26 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         $messageClass = get_class($envelope->getMessage());
         $messagePayload = $message->getPayload();
 
+        // resolved before the send, like the topic in `PulsarSender::send()`, so the catch below always has it
         try {
-            $retryMessageId = $this->getConsumerConnection()->sendToRetry(
-                retryTopic: $this->consumerFactory->getRetryTopic($topic),
-                payload: $encoded['body'],
-                properties: $properties,
-                delaySeconds: $delaySeconds,
-                key: $messageKeyStamp?->getKey(),
+            $retryTopic = $this->consumerFactory->getRetryTopic($topic);
+        } catch (OptionsException $exception) {
+            throw new TransportException($exception->getMessage(), 0, $exception);
+        }
+
+        try {
+            $retryMessageId = $this->producerReconnector->send(
+                fn (): string => $this->getRetryProducerConnection($retryTopic)->send(
+                    payload: $encoded['body'],
+                    properties: $properties,
+                    delaySeconds: $delaySeconds,
+                    key: $messageKeyStamp?->getKey(),
+                ),
+                fn () => $this->closeRetryProducerConnection($retryTopic),
+                [
+                    'topic' => $retryTopic,
+                    'producer' => $this->retryProducerFactory->getName(),
+                ],
             );
 
             $this->logger->info('Message sent to retry.', [
@@ -255,13 +286,16 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
 
             return $envelope->with(new TransportMessageIdStamp($retryMessageId));
         } catch (ConnectException|IOException|OptionsException|RuntimeException  $exception) {
-            $this->close();
+            // only the failed retry topic's producer: the consumer and the other retry producers still work, and
+            // closing the consumer would redeliver its unacked messages
+            $this->closeRetryProducerConnection($retryTopic);
 
             $this->logger->error(
                 'Failed to send message to retry.',
                 [
                     'failed_message_id' => $failedMessageId,
                     'topic' => $topic,
+                    'retry_topic' => $retryTopic,
                     'class' => $messageClass,
                     'payload' => $messagePayload,
                     'exception' => $exception,
@@ -423,6 +457,46 @@ final class PulsarReceiver implements ListableReceiverInterface, MessageCountAwa
         }
 
         return $this->consumerConnection;
+    }
+
+    /**
+     * Creates the retry producer connection of the given retry topic on the first retry to it, inside the try/catch of
+     * `sendToRetry()`, like `getConsumerConnection()`.
+     *
+     * @throws ConnectException
+     * @throws IOException
+     * @throws OptionsException
+     * @throws RuntimeException
+     */
+    private function getRetryProducerConnection(string $retryTopic): ProducerConnection
+    {
+        if (!isset($this->retryProducerConnections[$retryTopic])) {
+            $producerName = $this->retryProducerFactory->getName();
+            $producer = $this->retryProducerFactory->createForTopic($retryTopic);
+
+            $this->retryProducerConnections[$retryTopic] = new ProducerConnection(
+                $this->logger,
+                $producer,
+                $producerName,
+            );
+
+            $this->logger->debug('Retry producer connection established.', [
+                'producer' => $producerName,
+                'topic' => $retryTopic,
+            ]);
+        }
+
+        return $this->retryProducerConnections[$retryTopic];
+    }
+
+    /**
+     * Closes the retry producer connection of the given retry topic, if any, so the next retry to it creates a new one.
+     */
+    private function closeRetryProducerConnection(string $retryTopic): void
+    {
+        ($this->retryProducerConnections[$retryTopic] ?? null)?->close();
+
+        unset($this->retryProducerConnections[$retryTopic]);
     }
 
     /**

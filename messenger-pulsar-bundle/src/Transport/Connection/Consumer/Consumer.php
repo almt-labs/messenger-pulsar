@@ -2,9 +2,7 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
-use Pulsar\Authentication\Authentication;
 use Pulsar\Client;
-use Pulsar\Compression\Compression;
 use Pulsar\ConsumerOptions;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
@@ -12,12 +10,8 @@ use Pulsar\Exception\MessageNotFound;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Exception\RuntimeException;
 use Pulsar\Message;
-use Pulsar\Options;
 use Pulsar\PartitionConsumer;
-use Pulsar\Producer;
-use Pulsar\ProducerOptions;
 use Pulsar\Proto\CommandMessage;
-use Pulsar\TLSOptions;
 use Pulsar\Util\Packer;
 
 /**
@@ -214,68 +208,6 @@ class Consumer extends Client
 
         // Close tcp connection
         parent::close();
-    }
-
-    /**
-     * @param array<string, array<string, string>|int|string> $options
-     *
-     * @throws ConnectException
-     * @throws IOException
-     * @throws OptionsException
-     * @throws RuntimeException
-     * @throws \Exception
-     */
-    public function sendToRetry(string $topic, string $payload, array $options = []): string
-    {
-        $producerOptions = new ProducerOptions();
-        $producerOptions->setConnectTimeout(3);
-        $producerOptions->setTopic($topic);
-        $producerOptions->setInitialSubscriptionName($this->options->getSubscriptionName());
-        $producerOptions->setCompression(Compression::ZLIB);
-
-        /**
-         * @var Authentication|null $authentication
-         */
-        $authentication = $this->options->offsetGet(Options::Authentication);
-        if ($authentication) {
-            $producerOptions->setAuthentication($authentication);
-        }
-
-        /**
-         * @var TLSOptions|null $tls
-         */
-        $tls = $this->options->offsetGet('tls');
-        if ($tls) {
-            $producerOptions->setTLS($tls);
-        }
-
-        /**
-         * @var string|null $proxyUrl
-         */
-        $proxyUrl = $this->options->offsetGet(Options::PROXY_URL);
-        if ($proxyUrl) {
-            $producerOptions->setProxyUrl($proxyUrl);
-        }
-
-        /**
-         * @var string $url
-         */
-        $url = $this->options->getUrl()['url'];
-
-        $producer = new Producer($url, $producerOptions);
-        $producer->connect();
-        $id = $producer->send($payload, $options);
-        $producer->close();
-
-        return $id;
-    }
-
-    /**
-     * @throws OptionsException
-     */
-    public function getSubscriptionName(): string
-    {
-        return $this->options->getSubscriptionName();
     }
 
     /**

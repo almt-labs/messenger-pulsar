@@ -21,8 +21,8 @@ use Pulsar\SubscriptionType;
  */
 class ConsumerFactory
 {
-    public const RETRY_TOPIC_SAME = 'same';
-    public const RETRY_TOPIC_DERIVED = 'derived';
+    public const RETRY_TOPIC_MODE_SAME = 'same';
+    public const RETRY_TOPIC_MODE_DERIVED = 'derived';
 
     /**
      * @param PulsarConfig $config
@@ -54,18 +54,10 @@ class ConsumerFactory
      */
     public function createOptions(): ConsumerOptions
     {
-        $consumerConfig = $this->getConsumerConfig();
-
         $consumerOptions = ClientOptionsConfigurator::configure(new ConsumerOptions(), $this->dsn, $this->config);
 
         if (null !== $name = $this->getName()) {
             $consumerOptions->setConsumerName($name);
-        }
-
-        $subscriptionConfig = $consumerConfig['subscription'] ?? null;
-
-        if (empty($subscriptionConfig)) {
-            throw new OptionsException('Subscription options are required when consumer options are set.');
         }
 
         $subscriptionName = $this->getSubscriptionName();
@@ -74,27 +66,13 @@ class ConsumerFactory
 
         $consumerOptions->setSubscription($subscriptionName);
 
-        $consumerOptions->setSubscriptionType(match ($subscriptionConfig['type'] ?? null) {
-            'Exclusive' => SubscriptionType::Exclusive,
-            'Failover' => SubscriptionType::Failover,
-            'Key_Shared' => SubscriptionType::Key_Shared,
-            default => SubscriptionType::Shared,
-        });
+        $consumerOptions->setSubscriptionType($this->getSubscriptionType());
 
-        $consumerOptions->setSubscriptionInitialPosition(match ($subscriptionConfig['initial_position'] ?? null) {
-            'Earliest' => InitialPosition::Earliest(),
-            default => InitialPosition::Latest(),
-        });
+        $consumerOptions->setSubscriptionInitialPosition($this->getSubscriptionInitialPosition());
 
         $consumerOptions->setReceiveQueueSize($this->getReceiveQueueSize());
 
-        $reconnectPolicyConfig = $consumerConfig['reconnect_policy'] ?? [];
-
-        $consumerOptions->setReconnectPolicy(
-            $reconnectPolicyConfig['status'] ?? false,
-            $reconnectPolicyConfig['interval'] ?? 3,
-            $reconnectPolicyConfig['limit'] ?? 5
-        );
+        $consumerOptions->setReconnectPolicy(...$this->getReconnectPolicy());
 
         return $consumerOptions;
     }
@@ -200,18 +178,18 @@ class ConsumerFactory
     private function isRetryTopicDerived(): bool
     {
         $consumerConfig = $this->getConsumerConfig();
-        $retryTopic = $consumerConfig['retry_topic'] ?? self::RETRY_TOPIC_DERIVED;
+        $retryTopicMode = $consumerConfig['retry_topic_mode'] ?? self::RETRY_TOPIC_MODE_DERIVED;
 
-        if (!in_array($retryTopic, [self::RETRY_TOPIC_SAME, self::RETRY_TOPIC_DERIVED], true)) {
+        if (!in_array($retryTopicMode, [self::RETRY_TOPIC_MODE_SAME, self::RETRY_TOPIC_MODE_DERIVED], true)) {
             throw new OptionsException(sprintf(
-                'Invalid retry_topic "%s". Expected "%s" or "%s".',
-                $retryTopic,
-                self::RETRY_TOPIC_SAME,
-                self::RETRY_TOPIC_DERIVED,
+                'Invalid retry_topic_mode "%s". Expected "%s" or "%s".',
+                $retryTopicMode,
+                self::RETRY_TOPIC_MODE_SAME,
+                self::RETRY_TOPIC_MODE_DERIVED,
             ));
         }
 
-        return self::RETRY_TOPIC_DERIVED === $retryTopic;
+        return self::RETRY_TOPIC_MODE_DERIVED === $retryTopicMode;
     }
 
     /**
@@ -219,13 +197,71 @@ class ConsumerFactory
      */
     private function getSubscriptionName(): string
     {
-        $subscriptionName = $this->getConsumerConfig()['subscription']['name'] ?? null;
+        $subscriptionName = $this->getSubscriptionConfig()['name'] ?? null;
 
         if (empty($subscriptionName)) {
             throw new OptionsException('Subscription name is required when subscription options are set.');
         }
 
         return $subscriptionName;
+    }
+
+    /**
+     * @return SubscriptionType::*
+     *
+     * @throws OptionsException
+     */
+    private function getSubscriptionType(): int
+    {
+        return match ($this->getSubscriptionConfig()['type'] ?? null) {
+            'Exclusive' => SubscriptionType::Exclusive,
+            'Failover' => SubscriptionType::Failover,
+            'Key_Shared' => SubscriptionType::Key_Shared,
+            default => SubscriptionType::Shared,
+        };
+    }
+
+    /**
+     * @throws OptionsException
+     */
+    private function getSubscriptionInitialPosition(): InitialPosition
+    {
+        return match ($this->getSubscriptionConfig()['initial_position'] ?? null) {
+            'Earliest' => InitialPosition::Earliest(),
+            default => InitialPosition::Latest(),
+        };
+    }
+
+    /**
+     * @return array{status: bool, interval: int, limit: int} the named arguments of `setReconnectPolicy()`
+     *
+     * @throws OptionsException
+     */
+    private function getReconnectPolicy(): array
+    {
+        $reconnectPolicyConfig = $this->getConsumerConfig()['reconnect_policy'] ?? [];
+
+        return [
+            'status' => $reconnectPolicyConfig['status'] ?? false,
+            'interval' => $reconnectPolicyConfig['interval'] ?? 3,
+            'limit' => $reconnectPolicyConfig['limit'] ?? 5,
+        ];
+    }
+
+    /**
+     * @return array{name?: string, type?: string, initial_position?: string}
+     *
+     * @throws OptionsException
+     */
+    private function getSubscriptionConfig(): array
+    {
+        $subscriptionConfig = $this->getConsumerConfig()['subscription'] ?? null;
+
+        if (empty($subscriptionConfig)) {
+            throw new OptionsException('Subscription options are required when consumer options are set.');
+        }
+
+        return $subscriptionConfig;
     }
 
     /**

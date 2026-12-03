@@ -4,6 +4,7 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerConnection;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerReconnector;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use Psr\Log\LoggerInterface;
@@ -20,21 +21,22 @@ use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
 final class PulsarSender implements SenderInterface
 {
-    private const MAX_RETRIES = 3;
-
     private ?ProducerConnection $producerConnection = null;
+
+    private readonly ProducerReconnector $producerReconnector;
 
     public function __construct(
         private readonly ProducerFactory $producerFactory,
         private readonly LoggerInterface $logger,
         private readonly SerializerInterface $serializer,
     ) {
+        $this->producerReconnector = new ProducerReconnector($logger);
     }
 
     /**
      * Closes the current connection, if any, so the next method call creates a new one.
      */
-    public function close()
+    public function close(): void
     {
         $this->producerConnection?->close();
         $this->producerConnection = null;
@@ -72,8 +74,7 @@ final class PulsarSender implements SenderInterface
         }
 
         try {
-            $messageId = $this->withConnectionExceptionRetry(
-                $topic,
+            $messageId = $this->producerReconnector->send(
                 fn (): string => $this->getProducerConnection()->send(
                     payload: $messagePayload,
                     properties: $encoded['headers'],
@@ -81,6 +82,11 @@ final class PulsarSender implements SenderInterface
                     sequenceId: $messageSequenceIdStamp?->getId(),
                     key: $messageKeyStamp?->getKey(),
                 ),
+                fn () => $this->close(),
+                [
+                    'topic' => $topic,
+                    'producer' => $this->producerFactory->getName(),
+                ],
             );
 
             $this->logger->info('Message published.', [
@@ -113,74 +119,6 @@ final class PulsarSender implements SenderInterface
             // in TransportException to avoid leaking implementation-specific exceptions.
             throw new TransportException($exception->getMessage(), 0, $exception);
         }
-    }
-
-    /**
-     * Same strategy as the Symfony AMQP transport: on a connection error (socket closed by the broker, EOF, broker
-     * restarting...) it drops the producer connection and tries again with a new one, up to `MAX_RETRIES` times.
-     * The callable creates the connection lazily, so a failed first connection is retried too.
-     *
-     * A send can fail after the broker has stored the message, so a retry may publish it twice. The broker drops
-     * the copy only when the message has a sequence id (`MessageSequenceIdStamp`) and deduplication is enabled.
-     *
-     * @template T
-     *
-     * @param callable(): T $callable
-     *
-     * @return T
-     *
-     * @throws ConnectException
-     * @throws IOException
-     * @throws OptionsException
-     */
-    private function withConnectionExceptionRetry(string $topic, callable $callable): mixed
-    {
-        $retries = 0;
-
-        while (true) {
-            try {
-                return $callable();
-            } catch (ConnectException|IOException $exception) {
-                // IOException: the existing socket is stale (e.g. closed by the broker while idle).
-                // ConnectException: opening the socket failed, including the reconnect done by the
-                // next attempt, so a broker that is briefly unavailable is retried with backoff.
-                if (++$retries > self::MAX_RETRIES) {
-                    throw $exception;
-                }
-
-                $delayMs = $this->getRetryDelayMs($retries);
-
-                $this->logger->warning('Pulsar producer connection lost, retrying.', [
-                    'topic' => $topic,
-                    'producer' => $this->producerFactory->getName(),
-                    'attempt' => $retries,
-                    'delay_ms' => $delayMs,
-                    'exception' => $exception,
-                ]);
-
-                $this->close();
-
-                if ($delayMs > 0) {
-                    usleep($delayMs * 1000);
-                }
-            }
-        }
-    }
-
-    /**
-     * The first retry is immediate: the common case is the broker having closed an idle connection, and
-     * reconnecting fixes it right away. The following ones use exponential backoff with jitter (~500ms, ~1s),
-     * giving the broker time to release the old producer (fixed name) or finish restarting.
-     */
-    private function getRetryDelayMs(int $retry): int
-    {
-        if ($retry <= 1) {
-            return 0;
-        }
-
-        $baseMs = 500 * (2 ** ($retry - 2));
-
-        return $baseMs + random_int(0, intdiv($baseMs, 5));
     }
 
     /**
