@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -11,9 +11,6 @@ use Pulsar\Exception\OptionsException;
 use Pulsar\Proto\CommandSubscribe\InitialPosition;
 use Pulsar\SubscriptionType;
 
-/**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- */
 #[CoversClass(ConsumerFactory::class)]
 final class ConsumerFactoryTest extends TestCase
 {
@@ -103,7 +100,7 @@ final class ConsumerFactoryTest extends TestCase
         foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic]) {
             yield "{$name} (same)" => [
                 $subscriptionName,
-                ConsumerFactory::RETRY_TOPIC_MODE_SAME,
+                PulsarTransportConfiguration::RETRY_TOPIC_MODE_SAME,
                 $topic,
                 $topic,
             ];
@@ -112,7 +109,7 @@ final class ConsumerFactoryTest extends TestCase
         foreach (self::retryTopicCases() as $name => [$subscriptionName, $topic, $retryTopic]) {
             yield "{$name} (derived)" => [
                 $subscriptionName,
-                ConsumerFactory::RETRY_TOPIC_MODE_DERIVED,
+                PulsarTransportConfiguration::RETRY_TOPIC_MODE_DERIVED,
                 $topic,
                 $retryTopic,
             ];
@@ -151,14 +148,14 @@ final class ConsumerFactoryTest extends TestCase
 
         yield 'same' => [
             self::SUBSCRIPTION_NAME,
-            ConsumerFactory::RETRY_TOPIC_MODE_SAME,
+            PulsarTransportConfiguration::RETRY_TOPIC_MODE_SAME,
             $topics,
             $topics,
         ];
         // each topic followed by its retry topic, listed once: several topics derive to the same retry topic
         yield 'derived' => [
             self::SUBSCRIPTION_NAME,
-            ConsumerFactory::RETRY_TOPIC_MODE_DERIVED,
+            PulsarTransportConfiguration::RETRY_TOPIC_MODE_DERIVED,
             $topics,
             array_values(array_unique($topicsWithRetryTopics)),
         ];
@@ -246,7 +243,7 @@ final class ConsumerFactoryTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{PulsarConfig, string}>
+     * @return iterable<string, array{array<mixed>, string}>
      */
     public static function invalidConfigProvider(): iterable
     {
@@ -265,25 +262,7 @@ final class ConsumerFactoryTest extends TestCase
             ['consumer' => ['subscription' => ['name' => 'sub']]],
             "When consumer options aren't set, the root topic option is required.",
         ];
-        yield 'no subscription' => [
-            ['consumer' => ['topic' => 'persistent://public/default/a']],
-            'Subscription options are required when consumer options are set.',
-        ];
-        yield 'no subscription name' => [
-            ['consumer' => ['topic' => 'persistent://public/default/a', 'subscription' => ['type' => 'Shared']]],
-            'Subscription name is required when subscription options are set.',
-        ];
-        yield 'invalid retry topic' => [
-            [
-                'consumer' => [
-                    'topic' => 'persistent://public/default/a',
-                    'retry_topic_mode' => 'other',
-                    'subscription' => ['name' => 'sub'],
-                ],
-            ],
-            'Invalid retry_topic_mode "other". Expected "same" or "derived".',
-        ];
-        yield 'zero receive queue size' => [
+        yield 'invalid option, reported by PulsarTransportConfiguration' => [
             [
                 'consumer' => [
                     'topic' => 'persistent://public/default/a',
@@ -291,22 +270,19 @@ final class ConsumerFactoryTest extends TestCase
                     'subscription' => ['name' => 'sub'],
                 ],
             ],
-            'Invalid receive_queue_size "0". Expected a number greater than 0.',
+            'The value 0 is too small for path "options.consumer.receive_queue_size"',
         ];
-        yield 'negative receive queue size' => [
+        yield 'invalid producer section, ignored' => [
             [
-                'consumer' => [
-                    'topic' => 'persistent://public/default/a',
-                    'receive_queue_size' => -1,
-                    'subscription' => ['name' => 'sub'],
-                ],
+                'topic' => 'persistent://public/default/a',
+                'producer' => ['compression_type' => 'LZ4'],
             ],
-            'Invalid receive_queue_size "-1". Expected a number greater than 0.',
+            'No consumer configured for Pulsar transport.',
         ];
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     #[DataProvider('invalidConfigProvider')]
     public function testCreateRejectsAnInvalidConfig(array $config, string $message): void
@@ -318,7 +294,7 @@ final class ConsumerFactoryTest extends TestCase
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     private function createFactory(array $config): ConsumerFactory
     {

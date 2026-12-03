@@ -11,52 +11,7 @@ use Symfony\Component\Messenger\Transport\TransportFactoryInterface;
 use Symfony\Component\Messenger\Transport\TransportInterface;
 
 /**
- * @phpstan-type PulsarProducerConfig array{
- *     name?: string,
- *     topic?: string,
- *     compression_type?: string,
- *     initial_subscription_name?: string,
- * }
- * @phpstan-type PulsarRetryProducerConfig array{
- *     name?: string,
- *     compression_type?: string,
- *     initial_subscription_name?: string,
- * }
- * @phpstan-type PulsarConsumerConfig array{
- *     name?: string,
- *     topic?: string,
- *     topics?: list<string>,
- *     retry_topic_mode?: string,
- *     retry_producer?: PulsarRetryProducerConfig,
- *     receive_queue_size?: int,
- *     subscription?: array{
- *         name?: string,
- *         type?: string,
- *         initial_position?: string,
- *     },
- *     reconnect_policy?: array{
- *         status?: bool,
- *         interval?: int,
- *         limit?: int,
- *     },
- * }
- * @phpstan-type PulsarConfig array{
- *     topic?: string,
- *     connection?: array{
- *         connect_timeout?: int,
- *         jwt_token?: string,
- *         proxy_url?: string,
- *         tls?: array{
- *             cert?: string,
- *             key?: string,
- *             cacert?: string,
- *             verify_peer?: bool,
- *             verify_host?: bool,
- *         },
- *     },
- *     producer?: PulsarProducerConfig,
- *     consumer?: PulsarConsumerConfig,
- * }
+ * Creates the transport for `pulsar://` and `pulsar+ssl://` DSNs. `PulsarTransportConfiguration` defines its options.
  *
  * A transport that consumes sends its failed messages to their retry topic (chosen by `consumer.retry_topic_mode`) with
  * the settings of `consumer.retry_producer`, or with the client defaults without it. The `producer` section is only for
@@ -72,7 +27,9 @@ final class PulsarTransportFactory implements TransportFactoryInterface
     }
 
     /**
-     * @param PulsarConfig $options
+     * The options are validated later, by each side, see `PulsarTransportConfiguration::process()`.
+     *
+     * @param array<mixed> $options
      */
     public function createTransport(
         #[\SensitiveParameter]
@@ -80,6 +37,9 @@ final class PulsarTransportFactory implements TransportFactoryInterface
         array $options,
         SerializerInterface $serializer,
     ): TransportInterface {
+        // Messenger adds the transport's name to its options; it isn't a Pulsar option
+        unset($options['transport_name']);
+
         $sender = new PulsarSender(
             new ProducerFactory($dsn, $options),
             $this->logger,
@@ -99,7 +59,7 @@ final class PulsarTransportFactory implements TransportFactoryInterface
     }
 
     /**
-     * @param PulsarConfig $options
+     * @param array<mixed> $options
      */
     public function supports(#[\SensitiveParameter] string $dsn, array $options): bool
     {

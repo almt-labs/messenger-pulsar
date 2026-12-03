@@ -3,16 +3,12 @@
 namespace App\Tests\Unit\Transport\Connection\Producer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Proto\CompressionType;
 
-/**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- */
 #[CoversClass(ProducerFactory::class)]
 final class ProducerFactoryTest extends TestCase
 {
@@ -64,7 +60,7 @@ final class ProducerFactoryTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{PulsarConfig, string}>
+     * @return iterable<string, array{array<mixed>, string}>
      */
     public static function invalidConfigProvider(): iterable
     {
@@ -80,14 +76,18 @@ final class ProducerFactoryTest extends TestCase
             ['producer' => []],
             "When producer options aren't set, the root topic option is required.",
         ];
-        yield 'invalid compression type' => [
+        yield 'invalid option, reported by PulsarTransportConfiguration' => [
             ['producer' => ['topic' => 'persistent://public/default/a', 'compression_type' => 'LZ4']],
-            'Invalid compression_type "LZ4". Expected "NONE", "ZLIB" or "ZSTD".',
+            'The value "LZ4" is not allowed for path "options.producer.compression_type"',
+        ];
+        yield 'invalid consumer section, ignored' => [
+            ['topic' => 'persistent://public/default/a', 'consumer' => ['receive_queue_size' => 0]],
+            'No producer configured for Pulsar transport.',
         ];
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     #[DataProvider('invalidConfigProvider')]
     public function testCreateRejectsAnInvalidConfig(array $config, string $message): void
@@ -99,7 +99,7 @@ final class ProducerFactoryTest extends TestCase
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     private function createFactory(array $config): ProducerFactory
     {

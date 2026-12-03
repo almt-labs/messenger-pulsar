@@ -2,7 +2,7 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\OptionsException;
@@ -19,9 +19,10 @@ use Pulsar\ProducerOptions;
  * from `consumer.retry_topic_mode`), so the section can't set a `topic`.
  *
  * Use `createForTopic()`/`createOptionsForTopic()`, not the inherited `create()`/`createOptions()`, which use the
- * configured topic. Not `final`, so tests can mock it.
+ * configured topic. It processes the options of the consuming side, since retries belong to the consumer. Not
+ * `final`, so tests can mock it.
  *
- * @phpstan-import-type PulsarRetryProducerConfig from PulsarTransportFactory
+ * @phpstan-import-type PulsarRetryProducerConfig from PulsarTransportConfiguration
  */
 class RetryProducerFactory extends ProducerFactory
 {
@@ -48,8 +49,14 @@ class RetryProducerFactory extends ProducerFactory
         return $this->buildOptions($retryTopic);
     }
 
+    protected function getSide(): string
+    {
+        return PulsarTransportConfiguration::SIDE_CONSUMER;
+    }
+
     /**
      * Returns `consumer.retry_producer`, which takes the place of the `producer` section for the retry producers.
+     * `PulsarTransportConfiguration` rejects a `topic` in it.
      *
      * @return PulsarRetryProducerConfig
      *
@@ -57,15 +64,7 @@ class RetryProducerFactory extends ProducerFactory
      */
     protected function getProducerConfig(): array
     {
-        $retryProducerConfig = $this->config['consumer']['retry_producer'] ?? [];
-
-        // @phpstan-ignore function.impossibleType (YAML can set keys the documented shape doesn't list)
-        if (array_key_exists('topic', $retryProducerConfig)) {
-            throw new OptionsException(
-                'The retry_producer options cannot set a topic.'
-            );
-        }
-
-        return $retryProducerConfig;
+        return $this->getConfig()['consumer']['retry_producer']
+            ?? throw new OptionsException('No consumer configured for Pulsar transport.');
     }
 }

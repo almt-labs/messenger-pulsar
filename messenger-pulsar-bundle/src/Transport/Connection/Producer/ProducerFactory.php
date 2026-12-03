@@ -3,7 +3,7 @@
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ClientOptionsConfigurator;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
 use Pulsar\Exception\OptionsException;
@@ -16,18 +16,23 @@ use Pulsar\Proto\CompressionType;
  * Turns the transport config into the options of the Pulsar producer, then creates the producer and connects it
  * to the broker. Not `final`, so tests can mock it and `RetryProducerFactory` can extend it.
  *
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- * @phpstan-import-type PulsarProducerConfig from PulsarTransportFactory
+ * @phpstan-import-type PulsarConfig from PulsarTransportConfiguration
+ * @phpstan-import-type PulsarProducerConfig from PulsarTransportConfiguration
  */
 class ProducerFactory
 {
     /**
-     * @param PulsarConfig $config
+     * @var PulsarConfig|null
+     */
+    private ?array $config = null;
+
+    /**
+     * @param array<mixed> $options the transport options, as Messenger passes them
      */
     public function __construct(
         #[\SensitiveParameter]
         protected readonly string $dsn,
-        protected readonly array $config = [],
+        private readonly array $options = [],
     ) {
     }
 
@@ -59,7 +64,7 @@ class ProducerFactory
      */
     public function getTopic(): string
     {
-        $rootTopic = $this->config['topic'] ?? null;
+        $rootTopic = $this->getConfig()['topic'] ?? null;
         $topic = $this->getProducerConfig()['topic'] ?? null;
 
         if (!empty($topic)) {
@@ -92,15 +97,14 @@ class ProducerFactory
      */
     public function getCompressionType(): int
     {
-        $compressionType = $this->getProducerConfig()['compression_type'] ?? null;
+        $compressionType = $this->getProducerConfig()['compression_type'];
 
         return match ($compressionType) {
-            null, 'NONE' => CompressionType::NONE_VALUE,
+            'NONE' => CompressionType::NONE_VALUE,
             'ZLIB' => CompressionType::ZLIB_VALUE,
             'ZSTD' => CompressionType::ZSTD_VALUE,
-            default => throw new OptionsException(
-                sprintf('Invalid compression_type "%s". Expected "NONE", "ZLIB" or "ZSTD".', $compressionType)
-            ),
+            // unreachable: PulsarTransportConfiguration only accepts the values above
+            default => throw new OptionsException(sprintf('Invalid compression_type "%s".', $compressionType)),
         };
     }
 
@@ -111,7 +115,7 @@ class ProducerFactory
      */
     protected function buildOptions(string $topic): ProducerOptions
     {
-        $producerOptions = ClientOptionsConfigurator::configure(new ProducerOptions(), $this->dsn, $this->config);
+        $producerOptions = ClientOptionsConfigurator::configure(new ProducerOptions(), $this->dsn, $this->getConfig());
 
         if (null !== $name = $this->getName()) {
             $producerOptions->setProducerName($name);
@@ -129,16 +133,36 @@ class ProducerFactory
     }
 
     /**
-     * Read here and not in the constructor: `PulsarTransportFactory` builds this factory for every transport,
-     * so a consumer-only transport must not fail before a `PulsarSender` method is called.
+     * Processes the options on first use and not in the constructor: `PulsarTransportFactory` builds this factory for
+     * every transport, so a consumer-only transport must not fail before a `PulsarSender` method is called.
      *
+     * @return PulsarConfig
+     *
+     * @throws OptionsException
+     */
+    protected function getConfig(): array
+    {
+        return $this->config ??= PulsarTransportConfiguration::process($this->options, $this->getSide());
+    }
+
+    /**
+     * The side whose options `getConfig()` processes.
+     *
+     * @return PulsarTransportConfiguration::SIDE_*
+     */
+    protected function getSide(): string
+    {
+        return PulsarTransportConfiguration::SIDE_PRODUCER;
+    }
+
+    /**
      * @return PulsarProducerConfig
      *
      * @throws OptionsException
      */
     protected function getProducerConfig(): array
     {
-        return $this->config['producer']
+        return $this->getConfig()['producer']
             ?? throw new OptionsException('No producer configured for Pulsar transport.');
     }
 

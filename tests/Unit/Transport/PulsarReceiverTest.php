@@ -6,7 +6,6 @@ use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -23,9 +22,6 @@ use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
-/**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- */
 #[CoversClass(PulsarReceiver::class)]
 final class PulsarReceiverTest extends TestCase
 {
@@ -299,7 +295,7 @@ final class PulsarReceiverTest extends TestCase
     /**
      * Only `create()`/`createForTopic()` are mocked, so `getName()` and `getRetryTopic()` read the given config.
      *
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     private function createFactories(array $config): void
     {

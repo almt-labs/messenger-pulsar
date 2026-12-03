@@ -5,7 +5,6 @@ namespace App\Tests\Integration\Transport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarSender;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
 use App\Message\SendPasswordResetEmail;
@@ -20,8 +19,6 @@ use Symfony\Component\Messenger\Transport\Serialization\Serializer;
 /**
  * Sends with `PulsarSender` and checks what reached the broker with the raw client (`PulsarTestClient`), not through
  * `PulsarReceiver`.
- *
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
  */
 #[CoversClass(PulsarSender::class)]
 final class PulsarSenderTest extends PulsarIntegrationTestCase
@@ -140,7 +137,6 @@ final class PulsarSenderTest extends PulsarIntegrationTestCase
      */
     private function createSender(?string $dsn = null): PulsarSender
     {
-        /** @var PulsarConfig $options */
         $options = [
             'topic' => $this->topic,
             'connection' => $this->getConnectionConfig(),

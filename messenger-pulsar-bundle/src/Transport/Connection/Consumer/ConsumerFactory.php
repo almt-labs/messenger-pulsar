@@ -3,7 +3,7 @@
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ClientOptionsConfigurator;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use Pulsar\ConsumerOptions;
 use Pulsar\Exception\ConnectException;
 use Pulsar\Exception\IOException;
@@ -16,21 +16,24 @@ use Pulsar\SubscriptionType;
  * Turns the transport config into the options of the Pulsar consumer, including the retry topic rules, then creates
  * the consumer and connects it to the broker. Not `final`, so tests can mock it.
  *
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- * @phpstan-import-type PulsarConsumerConfig from PulsarTransportFactory
+ * @phpstan-import-type PulsarConfig from PulsarTransportConfiguration
+ * @phpstan-import-type PulsarConsumerConfig from PulsarTransportConfiguration
+ * @phpstan-import-type PulsarSubscriptionConfig from PulsarTransportConfiguration
  */
 class ConsumerFactory
 {
-    public const RETRY_TOPIC_MODE_SAME = 'same';
-    public const RETRY_TOPIC_MODE_DERIVED = 'derived';
+    /**
+     * @var PulsarConfig|null
+     */
+    private ?array $config = null;
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $options the transport options, as Messenger passes them
      */
     public function __construct(
         #[\SensitiveParameter]
         private readonly string $dsn,
-        private readonly array $config = [],
+        private readonly array $options = [],
     ) {
     }
 
@@ -54,7 +57,7 @@ class ConsumerFactory
      */
     public function createOptions(): ConsumerOptions
     {
-        $consumerOptions = ClientOptionsConfigurator::configure(new ConsumerOptions(), $this->dsn, $this->config);
+        $consumerOptions = ClientOptionsConfigurator::configure(new ConsumerOptions(), $this->dsn, $this->getConfig());
 
         if (null !== $name = $this->getName()) {
             $consumerOptions->setConsumerName($name);
@@ -70,9 +73,9 @@ class ConsumerFactory
 
         $consumerOptions->setSubscriptionInitialPosition($this->getSubscriptionInitialPosition());
 
-        $consumerOptions->setReceiveQueueSize($this->getReceiveQueueSize());
+        $consumerOptions->setReceiveQueueSize($this->getConsumerConfig()['receive_queue_size']);
 
-        $consumerOptions->setReconnectPolicy(...$this->getReconnectPolicy());
+        $consumerOptions->setReconnectPolicy(...$this->getConsumerConfig()['reconnect_policy']);
 
         return $consumerOptions;
     }
@@ -109,10 +112,11 @@ class ConsumerFactory
      */
     private function getTopics(string $subscriptionName): array
     {
-        $rootTopic = $this->config['topic'] ?? null;
+        $rootTopic = $this->getConfig()['topic'] ?? null;
         $consumerConfig = $this->getConsumerConfig();
         $topic = $consumerConfig['topic'] ?? null;
-        $topics = empty($topic) ? ($consumerConfig['topics'] ?? []) : [$topic];
+        // PulsarTransportConfiguration rejects "topic" and "topics" together
+        $topics = null === $topic ? $consumerConfig['topics'] : [$topic];
 
         if (!empty($topics)) {
             if (!empty($rootTopic)) {
@@ -154,42 +158,13 @@ class ConsumerFactory
     }
 
     /**
-     * Validated here because the client silently replaces a negative size with 1000 and accepts 0.
-     *
-     * @throws OptionsException
-     */
-    private function getReceiveQueueSize(): int
-    {
-        $receiveQueueSize = $this->getConsumerConfig()['receive_queue_size'] ?? 1000;
-
-        if ($receiveQueueSize <= 0) {
-            throw new OptionsException(sprintf(
-                'Invalid receive_queue_size "%d". Expected a number greater than 0.',
-                $receiveQueueSize,
-            ));
-        }
-
-        return $receiveQueueSize;
-    }
-
-    /**
      * @throws OptionsException
      */
     private function isRetryTopicDerived(): bool
     {
-        $consumerConfig = $this->getConsumerConfig();
-        $retryTopicMode = $consumerConfig['retry_topic_mode'] ?? self::RETRY_TOPIC_MODE_DERIVED;
+        $retryTopicMode = $this->getConsumerConfig()['retry_topic_mode'];
 
-        if (!in_array($retryTopicMode, [self::RETRY_TOPIC_MODE_SAME, self::RETRY_TOPIC_MODE_DERIVED], true)) {
-            throw new OptionsException(sprintf(
-                'Invalid retry_topic_mode "%s". Expected "%s" or "%s".',
-                $retryTopicMode,
-                self::RETRY_TOPIC_MODE_SAME,
-                self::RETRY_TOPIC_MODE_DERIVED,
-            ));
-        }
-
-        return self::RETRY_TOPIC_MODE_DERIVED === $retryTopicMode;
+        return PulsarTransportConfiguration::RETRY_TOPIC_MODE_DERIVED === $retryTopicMode;
     }
 
     /**
@@ -197,13 +172,7 @@ class ConsumerFactory
      */
     private function getSubscriptionName(): string
     {
-        $subscriptionName = $this->getSubscriptionConfig()['name'] ?? null;
-
-        if (empty($subscriptionName)) {
-            throw new OptionsException('Subscription name is required when subscription options are set.');
-        }
-
-        return $subscriptionName;
+        return $this->getSubscriptionConfig()['name'];
     }
 
     /**
@@ -213,11 +182,15 @@ class ConsumerFactory
      */
     private function getSubscriptionType(): int
     {
-        return match ($this->getSubscriptionConfig()['type'] ?? null) {
+        $type = $this->getSubscriptionConfig()['type'];
+
+        return match ($type) {
             'Exclusive' => SubscriptionType::Exclusive,
+            'Shared' => SubscriptionType::Shared,
             'Failover' => SubscriptionType::Failover,
             'Key_Shared' => SubscriptionType::Key_Shared,
-            default => SubscriptionType::Shared,
+            // unreachable: PulsarTransportConfiguration only accepts the values above
+            default => throw new OptionsException(sprintf('Invalid subscription type "%s".', $type)),
         };
     }
 
@@ -226,55 +199,52 @@ class ConsumerFactory
      */
     private function getSubscriptionInitialPosition(): InitialPosition
     {
-        return match ($this->getSubscriptionConfig()['initial_position'] ?? null) {
+        $initialPosition = $this->getSubscriptionConfig()['initial_position'];
+
+        return match ($initialPosition) {
             'Earliest' => InitialPosition::Earliest(),
-            default => InitialPosition::Latest(),
+            'Latest' => InitialPosition::Latest(),
+            // unreachable: PulsarTransportConfiguration only accepts the values above
+            default => throw new OptionsException(
+                sprintf('Invalid subscription initial_position "%s".', $initialPosition),
+            ),
         };
     }
 
     /**
-     * @return array{status: bool, interval: int, limit: int} the named arguments of `setReconnectPolicy()`
-     *
-     * @throws OptionsException
-     */
-    private function getReconnectPolicy(): array
-    {
-        $reconnectPolicyConfig = $this->getConsumerConfig()['reconnect_policy'] ?? [];
-
-        return [
-            'status' => $reconnectPolicyConfig['status'] ?? false,
-            'interval' => $reconnectPolicyConfig['interval'] ?? 3,
-            'limit' => $reconnectPolicyConfig['limit'] ?? 5,
-        ];
-    }
-
-    /**
-     * @return array{name?: string, type?: string, initial_position?: string}
+     * @return PulsarSubscriptionConfig
      *
      * @throws OptionsException
      */
     private function getSubscriptionConfig(): array
     {
-        $subscriptionConfig = $this->getConsumerConfig()['subscription'] ?? null;
-
-        if (empty($subscriptionConfig)) {
-            throw new OptionsException('Subscription options are required when consumer options are set.');
-        }
-
-        return $subscriptionConfig;
+        return $this->getConsumerConfig()['subscription'];
     }
 
     /**
-     * Read here and not in the constructor: `PulsarTransportFactory` builds this factory for every transport,
-     * so a producer-only transport must not fail before a `PulsarReceiver` method is called.
-     *
      * @return PulsarConsumerConfig
      *
      * @throws OptionsException
      */
     private function getConsumerConfig(): array
     {
-        return $this->config['consumer']
+        return $this->getConfig()['consumer']
             ?? throw new OptionsException('No consumer configured for Pulsar transport.');
+    }
+
+    /**
+     * Processes the options on first use and not in the constructor: `PulsarTransportFactory` builds this factory for
+     * every transport, so a producer-only transport must not fail before a `PulsarReceiver` method is called.
+     *
+     * @return PulsarConfig
+     *
+     * @throws OptionsException
+     */
+    private function getConfig(): array
+    {
+        return $this->config ??= PulsarTransportConfiguration::process(
+            $this->options,
+            PulsarTransportConfiguration::SIDE_CONSUMER,
+        );
     }
 }

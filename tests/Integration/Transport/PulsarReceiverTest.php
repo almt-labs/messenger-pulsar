@@ -5,7 +5,6 @@ namespace App\Tests\Integration\Transport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
 use App\Message\SendPasswordResetEmail;
@@ -21,9 +20,6 @@ use Symfony\Component\Messenger\Transport\Serialization\Serializer;
 
 /**
  * Publishes with the raw client (`PulsarTestClient`) and receives with `PulsarReceiver`.
- *
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- * @phpstan-import-type PulsarConsumerConfig from PulsarTransportFactory
  */
 #[CoversClass(PulsarReceiver::class)]
 final class PulsarReceiverTest extends PulsarIntegrationTestCase
@@ -385,11 +381,10 @@ final class PulsarReceiverTest extends PulsarIntegrationTestCase
     /**
      * Only the consumer section is set, as in a consumer-only transport.
      *
-     * @param PulsarConsumerConfig $consumerConfig merged into the consumer section
+     * @param array<string, mixed> $consumerConfig merged into the consumer section
      */
     private function createReceiver(array $consumerConfig = []): PulsarReceiver
     {
-        /** @var PulsarConfig $options */
         $options = [
             'topic' => $this->topic,
             'connection' => $this->getConnectionConfig(),

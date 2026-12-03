@@ -4,7 +4,6 @@ namespace App\Tests\Unit\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarSender;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -19,9 +18,6 @@ use Symfony\Component\Messenger\Exception\TransportException;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
-/**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- */
 #[CoversClass(PulsarSender::class)]
 final class PulsarSenderTest extends TestCase
 {
@@ -162,7 +158,7 @@ final class PulsarSenderTest extends TestCase
     /**
      * Only `create()` is mocked, so `getTopic()` and `getName()` read the given config.
      *
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     private function createProducerFactory(array $config): ProducerFactory&MockObject
     {

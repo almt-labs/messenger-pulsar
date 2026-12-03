@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Transport\Connection;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\ClientOptionsConfigurator;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -14,7 +14,9 @@ use Pulsar\ProducerOptions;
 use Pulsar\TLSOptions;
 
 /**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
+ * The configurator receives the config processed by `PulsarTransportConfiguration`, so the tests process it too.
+ *
+ * @phpstan-import-type PulsarConfig from PulsarTransportConfiguration
  */
 #[CoversClass(ClientOptionsConfigurator::class)]
 final class ClientOptionsConfiguratorTest extends TestCase
@@ -44,7 +46,9 @@ final class ClientOptionsConfiguratorTest extends TestCase
     {
         $options = new ProducerOptions();
 
-        self::assertSame($options, ClientOptionsConfigurator::configure($options, self::DSN, ['connection' => []]));
+        $config = self::process(['connection' => []]);
+
+        self::assertSame($options, ClientOptionsConfigurator::configure($options, self::DSN, $config));
     }
 
     public function testConfigureLeavesTheOptionsUnchangedWithoutConnectionConfig(): void
@@ -62,7 +66,7 @@ final class ClientOptionsConfiguratorTest extends TestCase
         $options = new ProducerOptions();
         $options->setConnectTimeout(30);
 
-        ClientOptionsConfigurator::configure($options, self::DSN, ['connection' => []]);
+        ClientOptionsConfigurator::configure($options, self::DSN, self::process(['connection' => []]));
 
         self::assertSame(10, $options->offsetGet(Options::CONNECT_TIMEOUT));
         self::assertNull($options->offsetGet(Options::Authentication));
@@ -72,13 +76,13 @@ final class ClientOptionsConfiguratorTest extends TestCase
 
     public function testConfigureAppliesTheConnectionConfig(): void
     {
-        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::DSN, [
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::DSN, self::process([
             'connection' => [
                 'connect_timeout' => 5,
                 'jwt_token' => 'token',
                 'proxy_url' => 'pulsar://proxy:6650',
             ],
-        ]);
+        ]));
 
         self::assertSame(5, $options->offsetGet(Options::CONNECT_TIMEOUT));
         self::assertSame('pulsar://proxy:6650', $options->offsetGet(Options::PROXY_URL));
@@ -90,9 +94,9 @@ final class ClientOptionsConfiguratorTest extends TestCase
 
     public function testConfigureAppliesTheTlsDefaults(): void
     {
-        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, [
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, self::process([
             'connection' => ['tls' => []],
-        ]);
+        ]));
 
         $tlsOptions = $options->getTLS();
         self::assertInstanceOf(TLSOptions::class, $tlsOptions);
@@ -107,7 +111,7 @@ final class ClientOptionsConfiguratorTest extends TestCase
 
     public function testConfigureAppliesTheTlsConfig(): void
     {
-        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, [
+        $options = ClientOptionsConfigurator::configure(new ProducerOptions(), self::SSL_DSN, self::process([
             'connection' => [
                 'tls' => [
                     'cert' => $this->existingFile,
@@ -117,7 +121,7 @@ final class ClientOptionsConfiguratorTest extends TestCase
                     'verify_host' => false,
                 ],
             ],
-        ]);
+        ]));
 
         $tlsOptions = $options->getTLS();
         self::assertInstanceOf(TLSOptions::class, $tlsOptions);
@@ -131,7 +135,7 @@ final class ClientOptionsConfiguratorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, PulsarConfig, string}>
+     * @return iterable<string, array{string, array<mixed>, string}>
      */
     public static function invalidTlsConfigProvider(): iterable
     {
@@ -158,14 +162,26 @@ final class ClientOptionsConfiguratorTest extends TestCase
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $options
      */
     #[DataProvider('invalidTlsConfigProvider')]
-    public function testConfigureRejectsAnInvalidTlsConfig(string $dsn, array $config, string $message): void
+    public function testConfigureRejectsAnInvalidTlsConfig(string $dsn, array $options, string $message): void
     {
+        $config = self::process($options);
+
         $this->expectException(OptionsException::class);
         $this->expectExceptionMessage($message);
 
         ClientOptionsConfigurator::configure(new ProducerOptions(), $dsn, $config);
+    }
+
+    /**
+     * @param array<mixed> $options
+     *
+     * @return PulsarConfig
+     */
+    private static function process(array $options): array
+    {
+        return PulsarTransportConfiguration::process($options, PulsarTransportConfiguration::SIDE_PRODUCER);
     }
 }

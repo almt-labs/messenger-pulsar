@@ -3,25 +3,23 @@
 namespace App\Tests\Unit\Transport\Connection\Producer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Proto\CompressionType;
 
-/**
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
- */
 #[CoversClass(RetryProducerFactory::class)]
 final class RetryProducerFactoryTest extends TestCase
 {
     private const DSN = 'pulsar://localhost:6650';
     private const RETRY_TOPIC = 'persistent://public/default/a-sub-retry';
+    private const SUBSCRIPTION = ['name' => 'sub'];
 
     public function testCreateOptionsForTopicUsesTheRetryProducerConfigWithTheRetryTopic(): void
     {
         $factory = $this->createFactory([
             'consumer' => [
+                'subscription' => self::SUBSCRIPTION,
                 'retry_producer' => [
                     'name' => 'retry-producer',
                     'compression_type' => 'ZLIB',
@@ -46,7 +44,7 @@ final class RetryProducerFactoryTest extends TestCase
                 'topic' => 'persistent://public/default/b',
                 'compression_type' => 'ZSTD',
             ],
-            'consumer' => ['topic' => 'persistent://public/default/a'],
+            'consumer' => ['topic' => 'persistent://public/default/a', 'subscription' => self::SUBSCRIPTION],
         ]);
 
         $options = $factory->createOptionsForTopic(self::RETRY_TOPIC);
@@ -58,7 +56,7 @@ final class RetryProducerFactoryTest extends TestCase
 
     public function testCreateOptionsForTopicUsesTheClientDefaultsWithoutRetryProducerConfig(): void
     {
-        $factory = $this->createFactory(['consumer' => []]);
+        $factory = $this->createFactory(['consumer' => ['subscription' => self::SUBSCRIPTION]]);
 
         $options = $factory->createOptionsForTopic(self::RETRY_TOPIC);
 
@@ -67,28 +65,43 @@ final class RetryProducerFactoryTest extends TestCase
         self::assertSame(CompressionType::NONE_VALUE, $factory->getCompressionType());
     }
 
-    public function testCreateOptionsForTopicRejectsATopicInTheRetryProducerConfig(): void
+    public function testCreateOptionsForTopicIgnoresAnInvalidProducerSection(): void
     {
-        $config = ['consumer' => ['retry_producer' => ['topic' => 'persistent://public/default/c']]];
+        $factory = $this->createFactory([
+            'producer' => ['compression_type' => 'LZ4'],
+            'consumer' => ['subscription' => self::SUBSCRIPTION],
+        ]);
 
-        $this->expectException(OptionsException::class);
-        $this->expectExceptionMessage('The retry_producer options cannot set a topic.');
-
-        // a topic isn't part of the documented shape, but YAML can still set one
-        $this->createFactory($config)->createOptionsForTopic(self::RETRY_TOPIC);
+        self::assertSame([self::RETRY_TOPIC], $factory->createOptionsForTopic(self::RETRY_TOPIC)->getTopics());
     }
 
     public function testCreateOptionsForTopicRejectsAnInvalidRetryProducerConfig(): void
     {
-        $this->expectException(OptionsException::class);
-        $this->expectExceptionMessage('Invalid compression_type "LZ4". Expected "NONE", "ZLIB" or "ZSTD".');
+        $config = [
+            'consumer' => [
+                'subscription' => self::SUBSCRIPTION,
+                'retry_producer' => ['compression_type' => 'LZ4'],
+            ],
+        ];
 
-        $this->createFactory(['consumer' => ['retry_producer' => ['compression_type' => 'LZ4']]])
-            ->createOptionsForTopic(self::RETRY_TOPIC);
+        $this->expectException(OptionsException::class);
+        $this->expectExceptionMessage(
+            'The value "LZ4" is not allowed for path "options.consumer.retry_producer.compression_type"',
+        );
+
+        $this->createFactory($config)->createOptionsForTopic(self::RETRY_TOPIC);
+    }
+
+    public function testCreateOptionsForTopicRejectsATransportWithoutConsumerSection(): void
+    {
+        $this->expectException(OptionsException::class);
+        $this->expectExceptionMessage('No consumer configured for Pulsar transport.');
+
+        $this->createFactory(['topic' => 'persistent://public/default/a'])->createOptionsForTopic(self::RETRY_TOPIC);
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param array<mixed> $config
      */
     private function createFactory(array $config): RetryProducerFactory
     {

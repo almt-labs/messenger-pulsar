@@ -1,3 +1,7 @@
+includes:
+    # Symfony support, including the return types of the Config component's tree builder
+    - vendor/phpstan/phpstan-symfony/extension.neon
+
 parameters:
     level: 10
     phpVersion: 80200

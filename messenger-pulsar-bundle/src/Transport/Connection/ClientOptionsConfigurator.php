@@ -2,16 +2,19 @@
 
 namespace AlmtLabs\MessengerPulsarBundle\Transport\Connection;
 
-use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportFactory;
+use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransportConfiguration;
 use Pulsar\Authentication\Jwt;
 use Pulsar\Exception\OptionsException;
 use Pulsar\Options;
 use Pulsar\TLSOptions;
 
 /**
- * Applies the shared "connection" config (timeout, JWT, proxy, TLS) to producer and consumer options.
+ * Applies the shared "connection" config (timeout, JWT, proxy, TLS) to producer and consumer options. It receives the
+ * config processed by `PulsarTransportConfiguration`, so the defaults are already filled in; it checks what the tree
+ * can't: that TLS goes with a `pulsar+ssl://` DSN and that its files exist.
  *
- * @phpstan-import-type PulsarConfig from PulsarTransportFactory
+ * @phpstan-import-type PulsarConfig from PulsarTransportConfiguration
+ * @phpstan-import-type PulsarTlsConfig from PulsarTransportConfiguration
  */
 final class ClientOptionsConfigurator
 {
@@ -37,7 +40,7 @@ final class ClientOptionsConfigurator
             return $clientOptions;
         }
 
-        $clientOptions->setConnectTimeout($connectionConfig['connect_timeout'] ?? 10);
+        $clientOptions->setConnectTimeout($connectionConfig['connect_timeout']);
 
         if (null !== $jwtToken = $connectionConfig['jwt_token'] ?? null) {
             $clientOptions->setAuthentication(new Jwt($jwtToken));
@@ -47,7 +50,7 @@ final class ClientOptionsConfigurator
             $clientOptions->setProxyUrl($proxyUrl);
         }
 
-        if (null !== $tlsOptions = self::createTlsOptions($dsn, $config)) {
+        if (null !== $tlsOptions = self::createTlsOptions($dsn, $connectionConfig['tls'] ?? null)) {
             $clientOptions->setTLS($tlsOptions);
         }
 
@@ -55,20 +58,12 @@ final class ClientOptionsConfigurator
     }
 
     /**
-     * @param PulsarConfig $config
+     * @param PulsarTlsConfig|null $tlsConfig
      *
      * @throws OptionsException
      */
-    private static function createTlsOptions(#[\SensitiveParameter] string $dsn, array $config): ?TLSOptions
+    private static function createTlsOptions(#[\SensitiveParameter] string $dsn, ?array $tlsConfig): ?TLSOptions
     {
-        $connectionConfig = $config['connection'] ?? null;
-
-        if (null === $connectionConfig) {
-            return null;
-        }
-
-        $tlsConfig = $connectionConfig['tls'] ?? null;
-
         if (null === $tlsConfig) {
             return null;
         }
@@ -95,8 +90,8 @@ final class ClientOptionsConfigurator
             throw new OptionsException(sprintf('TLS CA certificate file "%s" does not exist.', $cacert));
         }
 
-        $verifyPeer = $tlsConfig['verify_peer'] ?? true;
-        $verifyHost = $tlsConfig['verify_host'] ?? true;
+        $verifyPeer = $tlsConfig['verify_peer'];
+        $verifyHost = $tlsConfig['verify_host'];
 
         $tlsOptions = new TLSOptions($cert, $key);
         $tlsOptions->setUrl($dsn);
