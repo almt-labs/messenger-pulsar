@@ -17,7 +17,7 @@ composer audit -vvv;
 symfony local:check:security;
 
 # lint:
-php vendor/bin/php-cs-fixer -vvv check;
+php vendor/bin/php-cs-fixer -vvv check --diff;
 php vendor/bin/phpstan -vvv analyse;
 ```
 

@@ -126,7 +126,7 @@ help:
 	@echo '${COLOR_SESSION}Quality targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}requirements${COLOR_RESET}           Check the Composer platform requirements and the Symfony requirements'
 	@echo ''
-	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer without changing files'
+	@echo '  ${COLOR_ITEM}cs-fixer${COLOR_RESET}               Run PHPCSFixer without changing files, and show the diff of what it would fix'
 	@echo '                           Options:'
 	@echo '                             ${COLOR_ITEM}cmd=${COLOR_VAL}VAL${COLOR_RESET}      (values: any cs fixer command and options) (optional) ${COLOR_DEFAULT_VAL}[default: check]${COLOR_RESET}'
 	@echo ''
@@ -277,7 +277,7 @@ requirements:
 	$(CMAKE) symfony cmd="local:check:requirements"
 
 cs-fixer:
-	$(CMAKE) php cmd="vendor/bin/php-cs-fixer -vvv $(if $(cmd),$(cmd),check)"
+	$(CMAKE) php cmd="vendor/bin/php-cs-fixer -vvv $(if $(cmd),$(cmd),check --diff)"
 
 cs-fixer-fix:
 	$(CMAKE) cs-fixer cmd="fix $(opt)"
