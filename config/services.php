@@ -11,9 +11,7 @@ return static function (ContainerConfigurator $container): void {
     $container->services()
         // Lets Messenger create transports from pulsar:// and pulsar+ssl:// DSNs.
         ->set('almt_labs.messenger_pulsar.transport_factory', PulsarTransportFactory::class)
-            ->args([
-                service('logger'),
-            ])
+            ->call('setLogger', [service('logger')->ignoreOnInvalid()])
             ->tag('messenger.transport_factory')
             // Logs on Messenger's own channel, next to the worker's logs.
             ->tag('monolog.logger', ['channel' => 'messenger'])

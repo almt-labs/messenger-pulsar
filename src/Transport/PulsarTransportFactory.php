@@ -5,7 +5,9 @@ namespace AlmtLabs\MessengerPulsarBundle\Transport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
-use Psr\Log\LoggerInterface;
+use Psr\Log\LoggerAwareInterface;
+use Psr\Log\LoggerAwareTrait;
+use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Messenger\Transport\TransportFactoryInterface;
 use Symfony\Component\Messenger\Transport\TransportInterface;
@@ -17,14 +19,13 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
  * the settings of `consumer.retry_producer`, or with the client defaults without it. The `producer` section is only for
  * sending.
  *
+ * The container sets the logger with `setLogger()`. Without one, the transports don't log.
+ *
  * @implements TransportFactoryInterface<PulsarTransport>
  */
-final class PulsarTransportFactory implements TransportFactoryInterface
+final class PulsarTransportFactory implements TransportFactoryInterface, LoggerAwareInterface
 {
-    public function __construct(
-        private readonly LoggerInterface $logger,
-    ) {
-    }
+    use LoggerAwareTrait;
 
     /**
      * The options are validated later, by each side, see `PulsarTransportConfiguration::process()`.
@@ -40,16 +41,18 @@ final class PulsarTransportFactory implements TransportFactoryInterface
         // Messenger adds the transport's name to its options; it isn't a Pulsar option
         unset($options['transport_name']);
 
+        $logger = $this->logger ?? new NullLogger();
+
         $sender = new PulsarSender(
             new ProducerFactory($dsn, $options),
-            $this->logger,
+            $logger,
             $serializer,
         );
 
         $receiver = new PulsarReceiver(
             new ConsumerFactory($dsn, $options),
             new RetryProducerFactory($dsn, $options),
-            $this->logger,
+            $logger,
             $serializer,
         );
 
