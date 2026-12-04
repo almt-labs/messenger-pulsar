@@ -33,18 +33,19 @@ tenants and namespaces. The stack in `docker/development/compose.yml` has three 
 - `dekaf`: a web UI for Pulsar, on <http://localhost:8090>.
 
 The Makefile loads `.env`, `.env.dev` and `.env.local`. The JWTs and the secret key in `.env.dev` are for the local
-broker only. Put your own overrides in `.env.local`, which git ignores.
+broker only.
 
 `make help` lists every target. The ones you'll use most:
 
 | Command | What it does |
 |---|---|
+| `make deploy` | Build the image, reinstall the packages, clear the cache, start the stack, provision Pulsar |
 | `make up` / `make down` | Start or stop the stack |
-| `make bash` | Open a shell in a new `app` container |
-| `make composer cmd="..."` / `make console cmd="..."` | Run Composer or the Symfony console |
+| `make test` | Run the test suites (see [Tests](#tests)) |
+| `make composer cmd="..."` | Run Composer |
+| `make console cmd="..."` | Run Symfony console |
 | `make pulsar-admin cmd="..."` | Run `pulsar-admin`, already authenticated |
 | `make pulsar-reset` | Delete the Pulsar data and provision it again |
-| `make refresh` | Reinstall the Composer packages and clear the cache |
 
 To try the transport, send a message and consume it:
 
