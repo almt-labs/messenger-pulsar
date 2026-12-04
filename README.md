@@ -30,16 +30,6 @@ A [Symfony Messenger](https://symfony.com/doc/6.4/messenger.html) transport for
 composer require almt-labs/pulsar-messenger-bundle
 ```
 
-The bundle has no Flex recipe yet, so register it yourself:
-
-```php
-// config/bundles.php
-return [
-    // ...
-    AlmtLabs\MessengerPulsarBundle\MessengerPulsarBundle::class => ['all' => true],
-];
-```
-
 The bundle registers the transport factory and the retry listener by itself: there's nothing to add to
 `services.yaml`.
 
@@ -82,7 +72,7 @@ framework:
   `consumer.topic`/`consumer.topics`, but not in both places.
 - Nothing connects to Pulsar when the container is built. Each side connects on its first use, so a broker that is
   down or an invalid option fails inside `send()` or the worker, as a Messenger `TransportException`, and is logged on
-  the `pulsar` Monolog channel.
+  the `messenger` Monolog channel, with the rest of Messenger's logs.
 
 ### Options reference
 
@@ -194,6 +184,12 @@ framework:
                             type: "Exclusive"
                             initial_position: "Earliest"
 ```
+
+It uses `retry_topic_mode: same` because the failure topic doesn't have the problem `derived` solves. `derived` is
+for topics that several subscriptions read, typically several applications: each subscription retries its own
+failed messages on its own retry topic, so a retry doesn't reach the other subscriptions, which already handled the
+message. The failure topic belongs to one application and has a single `Exclusive` subscription, so no other
+subscription can receive its retries.
 
 `messenger:failed:show`, `messenger:failed:retry` and `messenger:failed:remove` work with it. To list the messages,
 the transport receives every waiting message without acknowledging it, and the broker delivers the messages again

@@ -15,7 +15,8 @@ return static function (ContainerConfigurator $container): void {
                 service('logger'),
             ])
             ->tag('messenger.transport_factory')
-            ->tag('monolog.logger', ['channel' => 'pulsar'])
+            // Logs on Messenger's own channel, next to the worker's logs.
+            ->tag('monolog.logger', ['channel' => 'messenger'])
 
         // Sends failed Pulsar messages to their retry topic. Symfony moves the tags of the decorated listener
         // (kernel.event_subscriber, monolog.logger) to this decorator. The decorator is removed when Messenger
