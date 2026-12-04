@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Support;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Support;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use PHPUnit\Framework\Assert;

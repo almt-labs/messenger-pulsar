@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Message;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\App\Message;
 
 final class SendPasswordResetEmail
 {

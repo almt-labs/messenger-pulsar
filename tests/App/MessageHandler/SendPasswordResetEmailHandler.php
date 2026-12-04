@@ -1,8 +1,8 @@
 <?php
 
-namespace App\MessageHandler;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\App\MessageHandler;
 
-use App\Message\SendPasswordResetEmail;
+use AlmtLabs\MessengerPulsarBundle\Tests\App\Message\SendPasswordResetEmail;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 

@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Integration\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Integration\Transport;
 
-use App\Tests\Support\PulsarTestClient;
+use AlmtLabs\MessengerPulsarBundle\Tests\Support\PulsarTestClient;
 use PHPUnit\Framework\TestCase;
 
 /**

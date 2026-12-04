@@ -1,37 +1,63 @@
 {
-    "type": "project",
+    "name": "almt-labs/pulsar-messenger-bundle",
+    "description": "Symfony Messenger transport for Apache Pulsar",
+    "type": "symfony-bundle",
     "license": "MIT",
-    "minimum-stability": "stable",
-    "prefer-stable": true,
+    "keywords": ["symfony", "messenger", "pulsar", "apache-pulsar", "transport", "bundle"],
+    "authors": [
+        {
+            "name": "Daniel Backes",
+            "email": "danielbackes@proton.me"
+        }
+    ],
+    "_comment": [
+        "ext-bcmath: protobuf-php/protobuf (used by ikilobyte/pulsar-client-php) needs bcmath or gmp to encode negative integers in Pulsar's protobuf commands; without either it falls back to InvalidNegativeEncoder and throws"
+    ],
     "require": {
         "php": ">=8.2.35",
-        "ext-ctype": "*",
-        "ext-iconv": "*",
-        "almt-labs/messenger-pulsar-bundle": "@dev",
+        "ext-bcmath": "*",
+        "ikilobyte/pulsar-client-php": "1.4.10",
+        "psr/container": "^1.1|^2.0",
+        "psr/event-dispatcher": "^1.0",
+        "psr/log": "^1|^2|^3",
+        "symfony/config": "6.4.*",
         "symfony/console": "6.4.*",
-        "symfony/dotenv": "6.4.*",
-        "symfony/flex": "^2",
-        "symfony/framework-bundle": "6.4.*",
-        "symfony/messenger": "6.4.*",
-        "symfony/monolog-bundle": "^3.11",
-        "symfony/property-access": "6.4.*",
-        "symfony/runtime": "6.4.*",
-        "symfony/serializer": "6.4.*",
-        "symfony/yaml": "6.4.*"
+        "symfony/dependency-injection": "6.4.*",
+        "symfony/event-dispatcher": "6.4.*",
+        "symfony/http-kernel": "6.4.*",
+        "symfony/messenger": "6.4.*"
     },
     "require-dev": {
         "php-cs-fixer/shim": "^3.95",
         "phpstan/phpstan": "^2.3",
         "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^11.5",
-        "symfony/browser-kit": "6.4.*",
-        "symfony/css-selector": "6.4.*",
-        "symfony/maker-bundle": "^1.67"
+        "symfony/dotenv": "6.4.*",
+        "symfony/framework-bundle": "6.4.*",
+        "symfony/monolog-bundle": "^3.11",
+        "symfony/property-access": "6.4.*",
+        "symfony/runtime": "6.4.*",
+        "symfony/serializer": "6.4.*",
+        "symfony/yaml": "6.4.*"
+    },
+    "suggest": {
+        "ext-zlib": "Required to use the ZLIB compression_type",
+        "ext-zstd": "Required to use the ZSTD compression_type",
+        "symfony/serializer": "To use messenger.transport.symfony_serializer (JSON) as the transport serializer",
+        "symfony/property-access": "Required by the symfony/serializer ObjectNormalizer to (de)normalize the messages and the stamps"
+    },
+    "autoload": {
+        "psr-4": {
+            "AlmtLabs\\MessengerPulsarBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "AlmtLabs\\MessengerPulsarBundle\\Tests\\": "tests/"
+        }
     },
     "config": {
         "allow-plugins": {
-            "php-http/discovery": true,
-            "symfony/flex": true,
             "symfony/runtime": true
         },
         "policy": {
@@ -42,50 +68,5 @@
             }
         },
         "sort-packages": true
-    },
-    "autoload": {
-        "psr-4": {
-            "App\\": "src/"
-        }
-    },
-    "autoload-dev": {
-        "psr-4": {
-            "App\\Tests\\": "tests/"
-        }
-    },
-    "replace": {
-        "symfony/polyfill-ctype": "*",
-        "symfony/polyfill-iconv": "*",
-        "symfony/polyfill-php72": "*",
-        "symfony/polyfill-php73": "*",
-        "symfony/polyfill-php74": "*",
-        "symfony/polyfill-php80": "*",
-        "symfony/polyfill-php81": "*"
-    },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "messenger-pulsar-bundle"
-        }
-    ],
-    "scripts": {
-        "auto-scripts": {
-            "cache:clear": "symfony-cmd"
-        },
-        "post-install-cmd": [
-            "@auto-scripts"
-        ],
-        "post-update-cmd": [
-            "@auto-scripts"
-        ]
-    },
-    "conflict": {
-        "symfony/symfony": "*"
-    },
-    "extra": {
-        "symfony": {
-            "allow-contrib": false,
-            "require": "6.4.*"
-        }
     }
 }

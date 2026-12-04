@@ -1,0 +1,20 @@
+# Left out of the archive Composer downloads: only src/, config/, composer.json and the docs reach the users.
+/.editorconfig export-ignore
+/.env* export-ignore
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/.trivyignore.yaml export-ignore
+/.vscode export-ignore
+/AGENTS.md export-ignore
+/bin export-ignore
+/CLAUDE.md export-ignore
+/composer.lock export-ignore
+/CONTRIBUTING.md export-ignore
+/docker export-ignore
+/Makefile export-ignore
+/phpstan.dist.neon export-ignore
+/phpunit.dist.xml export-ignore
+/tests export-ignore
+/trivy.yaml export-ignore

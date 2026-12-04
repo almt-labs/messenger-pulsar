@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Unit\Transport\Connection;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Unit\Transport\Connection;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\MessageHelper;
 use PHPUnit\Framework\Attributes\CoversClass;

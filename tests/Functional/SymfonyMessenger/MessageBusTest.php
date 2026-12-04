@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Tests\Functional\SymfonyMessenger;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger;
 
+use AlmtLabs\MessengerPulsarBundle\Tests\App\Message\SendPasswordResetEmail;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\Consumer;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageSequenceIdStamp;
-use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;

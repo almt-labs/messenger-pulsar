@@ -1,24 +1,15 @@
-
-###> symfony/framework-bundle ###
-/.env.local
-/.env.local.php
-/.env.*.local
-/config/secrets/prod/prod.decrypt.private.php
-/public/bundles/
-/var/
 /vendor/
-###< symfony/framework-bundle ###
+/var/
 
-###> php-cs-fixer/shim ###
+# local overrides of the env files
+/.env.local
+/.env.*.local
+
+# local overrides of the tool configs
 /.php-cs-fixer.php
-/.php-cs-fixer.cache
-###< php-cs-fixer/shim ###
-
-###> phpstan/phpstan ###
-phpstan.neon
-###< phpstan/phpstan ###
-
-###> phpunit/phpunit ###
+/phpstan.neon
 /phpunit.xml
+
+# caches
+/.php-cs-fixer.cache
 /.phpunit.cache/
-###< phpunit/phpunit ###

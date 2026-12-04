@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Unit\Transport\Connection\Producer;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Unit\Transport\Connection\Producer;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use PHPUnit\Framework\Attributes\CoversClass;

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Functional\SymfonyMessenger\Fixture;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger\Fixture;
 
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Functional\SymfonyMessenger\Fixture;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger\Fixture;
 
 /**
  * Handled by `FailingMessageHandler`, which fails the first `$failures` attempts for each `$id`.

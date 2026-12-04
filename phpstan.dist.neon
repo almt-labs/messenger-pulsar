@@ -7,7 +7,6 @@ parameters:
     phpVersion: 80200
     paths:
         - bin/
+        - config/
         - src/
         - tests/
-        - messenger-pulsar-bundle/config/
-        - messenger-pulsar-bundle/src/

@@ -37,7 +37,7 @@
             restrictWarnings="true"
     >
         <include>
-            <directory>messenger-pulsar-bundle/src</directory>
+            <directory>src</directory>
         </include>
 
         <deprecationTrigger>

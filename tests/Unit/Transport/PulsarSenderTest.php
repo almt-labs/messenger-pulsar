@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Unit\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Unit\Transport;
 
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\ProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarSender;

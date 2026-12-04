@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Command;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\App\Command;
 
+use AlmtLabs\MessengerPulsarBundle\Tests\App\Message\SendPasswordResetEmail;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
-use App\Message\SendPasswordResetEmail;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;

@@ -80,10 +80,7 @@ help:
 	@echo '${COLOR_SESSION}Compound targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}deploy${COLOR_RESET}                 Build the Docker images, refresh the dependencies and the cache, start the containers and provision Pulsar'
 	@echo ''
-	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Remove the bundle vendor/ and composer.lock, reinstall the Composer packages and rebuild the Symfony cache'
-	@echo ''
-	@echo '${COLOR_SESSION}Bundle targets:${COLOR_RESET}'
-	@echo '  ${COLOR_ITEM}bundle-clean${COLOR_RESET}           Remove the bundle vendor/ and composer.lock'
+	@echo '  ${COLOR_ITEM}refresh${COLOR_RESET}                Reinstall the Composer packages and rebuild the Symfony cache'
 	@echo ''
 	@echo '${COLOR_SESSION}Pulsar targets:${COLOR_RESET}'
 	@echo '  ${COLOR_ITEM}pulsar${COLOR_RESET}                 Run pulsar commands'
@@ -201,15 +198,8 @@ deploy:
 	$(CMAKE) pulsar-provision
 
 refresh:
-	$(CMAKE) bundle-clean
 	$(CMAKE) dependency
 	$(CMAKE) cache
-
-# Bundle targets:
-.PHONY: bundle-clean
-
-bundle-clean:
-	@rm --force --recursive --verbose messenger-pulsar-bundle/vendor messenger-pulsar-bundle/composer.lock
 
 # Pulsar targets:
 .PHONY: pulsar pulsar-admin pulsar-create-token pulsar-provision pulsar-reset

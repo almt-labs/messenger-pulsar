@@ -1,10 +1,15 @@
 # Contributing
 
-This repository holds the bundle, in [`messenger-pulsar-bundle/`](messenger-pulsar-bundle), and a small Symfony 6.4
-application at the root that installs it through a Composer `path` repository. The application is where the bundle
-is developed, tested and tried out: it has a demo message (`src/Message/SendPasswordResetEmail`), its handler, and a
-command that dispatches it. Almost every change goes into `messenger-pulsar-bundle/src/`; the tests are in the
-root `tests/`.
+The bundle is at the root of the repository: its code is in `src/` and its service definitions in `config/`. The
+tests are in `tests/`, together with a small Symfony 6.4 application in `tests/App/` that registers the bundle. The
+functional tests boot it, and you can use it to try the transport by hand: it has a demo message
+(`tests/App/Message/SendPasswordResetEmail`), its handler, and a command that dispatches it. `bin/console` runs it.
+Its config is in `tests/App/config/`, with the transports in `tests/App/config/packages/messenger.yaml`. The `.env`
+files stay at the root.
+
+Only `src/`, `config/`, `composer.json` and the docs reach the projects that install the bundle: `.gitattributes`
+leaves everything else out of the Composer download, and the dev dependencies (FrameworkBundle, PHPUnit…) are in
+`require-dev`.
 
 [`AGENTS.md`](AGENTS.md) describes the architecture and the design decisions (lazy connections, the retry topics,
 the forked consumer) in detail. Read it before changing the transport.
@@ -40,6 +45,13 @@ broker only. Put your own overrides in `.env.local`, which git ignores.
 | `make pulsar-admin cmd="..."` | Run `pulsar-admin`, already authenticated |
 | `make pulsar-reset` | Delete the Pulsar data and provision it again |
 | `make refresh` | Reinstall the Composer packages and clear the cache |
+
+To try the transport, send a message and consume it:
+
+```bash
+make console cmd="app:publish-send-password-reset-email"
+make console cmd="messenger:consume consumer -vv"
+```
 
 To build the image with another PHP version, set `PHP_VERSION` in `.env.local` (for example `PHP_VERSION=8.4`) and
 run `make build service=app`.
@@ -77,11 +89,11 @@ PHPUnit option). Without Docker, run `vendor/bin/phpunit --testsuite unit`, and 
 The broker suites need the `almt-labs/test` namespace with deduplication enabled, which `make pulsar-provision`
 creates. Every test uses its own topics, so the suites can run again without cleaning up the broker.
 
-- **Unit** tests one class, with the Pulsar client mocked. `tests/Unit/` mirrors the bundle's `src/`.
+- **Unit** tests one class, with the Pulsar client mocked. `tests/Unit/` mirrors `src/`.
 - **Integration** tests `PulsarSender` and `PulsarReceiver` against the broker, built directly from their factories
   and an options array. Most transport behaviour belongs here.
-- **Functional** tests the transport through a Symfony application: the message bus, `messenger:consume`, and the
-  config in `config/packages/messenger.yaml`. Keep this suite small.
+- **Functional** tests the transport through the test application: the message bus, `messenger:consume`, and the
+  config in `tests/App/config/packages/messenger.yaml`. Keep this suite small.
 
 In the integration and functional tests, one side goes through the bundle and the other side uses the raw Pulsar
 client (`tests/Support/PulsarTestClient`), never the other half of the transport. Otherwise a bug in the sender and a
@@ -112,7 +124,7 @@ symfony local:check:security
 Code style:
 
 - Lines are at most 120 characters (`.editorconfig`).
-- `messenger-pulsar-bundle/src/Transport/Connection/Consumer/Consumer.php` is a fork of the client library's
+- `src/Transport/Connection/Consumer/Consumer.php` is a fork of the client library's
   consumer. Keep it as close to upstream as possible, and update the list of changes in its docblock when you edit it.
 
 ## Debugging with Xdebug
@@ -145,6 +157,6 @@ targets as above, so a change that passes `make check` locally should pass in CI
   `refactor:`, `test:`, `docs:`, `ci:`, `chore:`. Explain in the body why the change is needed. Mark a breaking
   change to the transport options or behaviour with a `BREAKING CHANGE:` footer.
 - Add or update tests with every change to the bundle, in the suite that answers the question the change raises.
-- Update `AGENTS.md` when you change the architecture, and the bundle's `README.md` when you change an option or a
-  user-visible behaviour.
+- Update `AGENTS.md` when you change the architecture, and `README.md` when you change an option or a user-visible
+  behaviour.
 - Run `make check` before opening a pull request.

@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Tests\Functional\SymfonyMessenger;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger;
 
+use AlmtLabs\MessengerPulsarBundle\Tests\App\Message\SendPasswordResetEmail;
+use AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger\Fixture\FailingMessage;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarTransport;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\SymfonyMessenger\EventListener\SendFailedMessageForRetryListenerDecorator;
-use App\Message\SendPasswordResetEmail;
-use App\Tests\Functional\SymfonyMessenger\Fixture\FailingMessage;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Pulsar\Producer;
 use Symfony\Bundle\FrameworkBundle\Console\Application;

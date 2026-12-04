@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Tests\Integration\Transport;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Integration\Transport;
 
+use AlmtLabs\MessengerPulsarBundle\Tests\App\Message\SendPasswordResetEmail;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Consumer\ConsumerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\Connection\Producer\RetryProducerFactory;
 use AlmtLabs\MessengerPulsarBundle\Transport\PulsarReceiver;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\MessageKeyStamp;
 use AlmtLabs\MessengerPulsarBundle\Transport\Stamp\PulsarReceivedStamp;
-use App\Message\SendPasswordResetEmail;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
 use Pulsar\Producer;

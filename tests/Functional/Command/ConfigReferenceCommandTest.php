@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Tests\Functional\Command;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\Command;
 
 use AlmtLabs\MessengerPulsarBundle\Command\ConfigReferenceCommand;
 use PHPUnit\Framework\Attributes\CoversClass;

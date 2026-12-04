@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Functional\SymfonyMessenger;
+namespace AlmtLabs\MessengerPulsarBundle\Tests\Functional\SymfonyMessenger;
 
-use App\Tests\Support\PulsarTestClient;
+use AlmtLabs\MessengerPulsarBundle\Tests\Support\PulsarTestClient;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 
